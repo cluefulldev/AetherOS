@@ -16,6 +16,11 @@ tabs, Shift+Enter starts a new line.
 - **Calendar:** on a Mac it shows everything in Apple Calendar, including Google and Outlook accounts added there, and writes to it
   after macOS asks you. Elsewhere, paste the private address (.ics) of any calendar. That is read only, so changes go to your own
   Claude or Codex, which needs your calendar connected. The address is kept in `~/.personal-os/` and used only to read that calendar.
+- **Think ahead** on Today is off until you turn it on. Reminders (events in the next hour, deadlines, follow-ups, goals you are close to) use no AI.
+  A brief is one question to your own Claude or Codex, when you press the button or once a day if you choose a time, and only while Aether is open.
+  - Emails are a second switch. Aether then reads up to 15 unread ones through the Gmail connector of your Claude account, sorts them and drafts
+    replies. It cannot send: you copy a draft and send it in Gmail yourself. Codex never gets your emails.
+  - The last brief and its drafts are kept in `~/.personal-os/data.json`.
 - **Sources:** connect Notion databases, Google Sheets, CSV files, and any web address or API that answers with JSON or CSV. Set one
   up once under Brand Deals, Customize or a widget, then use it anywhere. On Brand Deals you match its columns with your deals or an
   outreach log. Every widget that shows data has a source page: choose the source, the columns, which rows, their order and how many.

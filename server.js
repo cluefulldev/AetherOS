@@ -8,6 +8,7 @@ import { execFile, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
 import { WebSocketServer } from 'ws';
+import { ahead } from './lib/ahead.js';
 import { find } from './lib/find.js';
 import { askOnce, endQuestions, startChat } from './lib/chat.js';
 import { myTabs } from './lib/mytabs.js';
@@ -265,11 +266,12 @@ async function machine() {
 // ---------- socials, games, money, projects, ideas and goals ----------
 const problems = new Map();
 const readPrices = () => Object.assign({}, ...[path.join(ROOT, 'prices.json'), path.join(DATA, 'prices.json')].filter((f) => fs.existsSync(f)).map((f) => JSON.parse(fs.readFileSync(f, 'utf8'))));
-const book = sources({ data, dir: path.join(DATA, 'sources'), port: PORT, save, changed: () => tracked(true), where: (id) => mine.uses(id), claude: async () => {
+async function connectorClaude() {
   const bin = locate('claude');
   need(bin, 'Gmail, Drive and other connectors come through Claude Code, and it is not installed on this computer.');
   return { bin, env: toolEnv, cwd: EMPTY };
-} });
+}
+const book = sources({ data, dir: path.join(DATA, 'sources'), port: PORT, save, changed: () => tracked(true), where: (id) => mine.uses(id), claude: connectorClaude });
 // The deals people typed in and the ones that come from their sources.
 const allDeals = () => [...data.deals, ...book.rows('deals')];
 async function track() {
@@ -337,6 +339,21 @@ const HELPER = process.env.AETHER_CALENDAR ?? path.join(ROOT, 'mac/calendar');
 const when = calendar({
   data, save, announce, helper: fs.existsSync(HELPER) && !isDir(HELPER) ? HELPER : null,
   ask: async (title, prompt) => { const { kind } = await ai(); return openChat({ kind, cwd: HOME, prompt, title: `Calendar: ${title}`.slice(0, 80), args: [] }); },
+});
+
+// What Today thinks ahead with. Sections the person hid stay out of it.
+const next = ahead({
+  data, save, ai, claude: connectorClaude, askAi: (who, system, prompt) => askOnce({ ...who, system, prompt, seconds: 180 }),
+  look: async () => {
+    const seen = (tab, x) => data.settings.hidden.includes(tab) ? undefined : x, t = await track(), from = new Date().setHours(0, 0, 0, 0), now = Date.now();
+    return {
+      now, events: seen('calendar', await when.shown(from, from + 2 * 86_400_000).catch(() => []))?.filter((e) => e.allDay || e.end > now) ?? [],
+      deals: seen('deals', allDeals()) ?? [], log: seen('deals', book.rows('log')) ?? [], values: t.values,
+      goals: t.goals.filter((g) => !data.settings.hidden.includes({ followers: 'socials', views: 'socials', playing: 'games', visits: 'games' }[g.metric] ?? 'money')),
+      projects: seen('projects', t.projects.filter((p) => ['building', 'live'].includes(p.status)).slice(0, 20).map((p) => ({ name: p.name, status: p.status, todo: p.todos.filter((x) => !x.done).slice(0, 5).map((x) => x.text) }))),
+      waiting: [...sessions.values()].map(view).filter((s) => ['Needs you', 'Finished'].includes(s.status)).map((s) => ({ name: s.title, ai: s.kind, status: s.status })),
+    };
+  },
 });
 
 // How much of each plan is used. Claude is asked at most every four minutes, and only while the app is on screen.
@@ -436,6 +453,7 @@ const api = {
   ...hear.routes,
   ...lookRoutes,
   ...when.routes,
+  ...next.routes,
   ...book.routes,
   ...know.routes,
   'GET /api/connections': async () => { const [claude, codex] = await Promise.all(['claude', 'codex'].map(signedIn)); return { claude, codex, services: mine.services() }; },

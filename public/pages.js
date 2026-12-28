@@ -1,4 +1,5 @@
 // The pages that track things, the Customize page, first-time setup and the voice.
+import { aheadBox } from './ahead.js';
 import { agenda } from './calendar.js';
 import { connections, deleteTab } from './aether.js';
 import { accounts } from './connect.js';
@@ -49,13 +50,15 @@ const METRICS = { followers: 'Followers', views: 'Views', playing: 'Players righ
 const DOLLARS = ['income', 'profit'];
 export function todayPage(el) {
   const hour = new Date().getHours();
-  el.innerHTML = `<div class="page"><div class="row"><h1>Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, ${esc(S.settings.name || S.user)}</h1><span class="dim">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span></div>
+  el.innerHTML = `<div class="page"><div><div class="row"><h1>Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, ${esc(S.settings.name || S.user)}</h1><span class="dim">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span><label class="push" title="Reminders, a brief of your day and draft replies"><input type="checkbox" id="thinkAhead"> Think ahead</label></div><div id="ahead"></div></div>
     <div class="cols"><div class="panel"><h2>Right now</h2><div id="now"></div></div>${shown('calendar') ? '<div class="panel"><h2>Today’s events</h2><div id="agenda"></div></div>' : ''}<div class="panel"><h2>What finished</h2><div id="recent"></div></div></div>
     <div class="tiles" id="tiles"></div>
     <div class="cols"><div class="panel"><h2>Goals</h2><div id="goals"></div><form id="goal" class="row"><select name="metric" aria-label="What to count">${options(METRICS)}</select><input name="target" type="number" min="1" step="any" required placeholder="Target" aria-label="Target" style="flex:1"><button class="btn">Add goal</button></form></div>
     <div class="panel"><h2>Ideas</h2><form id="idea" class="row"><input name="text" required maxlength="5000" autocomplete="off" placeholder="Jot down an idea" aria-label="Idea" style="flex:1"><button class="btn">Save</button></form><div id="ideas"></div></div></div></div>`;
+  const ahead = aheadBox($('#ahead'), $('#thinkAhead'));
   const draw = () => {
     drawNow();
+    ahead();
     if ($('#agenda')) agenda($('#agenda')).catch(() => {});
     $('#recent').innerHTML = T.recent.filter((r) => r.type !== 'input').slice(0, 6).map((r) => `<div class="row line"><span class="clip">${r.type === 'goal' ? `Goal reached: ${esc(r.name)}` : `${esc(r.agent)} in ${esc(r.name)}`}</span><span class="dim push">${new Date(r.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span></div>`).join('') || '<p class="dim">Finished Claude and Codex work shows up here.</p>';
     const v = T.values;

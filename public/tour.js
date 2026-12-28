@@ -4,7 +4,7 @@ import { set } from './pages.js';
 
 // Each part: what it does, how to use it, and optionally more places on the same page to point at.
 const PARTS = {
-  today: ['Today', 'Your starting page. It shows what is running, what finished, your numbers, your goals and your ideas in one place.', 'Look here first. Type a goal such as 10,000 followers, and Aether tells you when you reach it.'],
+  today: ['Today', 'Your starting page. It shows what is running, what finished, your numbers, your goals and your ideas in one place.', 'Look here first. Type a goal such as 10,000 followers, and Aether tells you when you reach it. Turn on “Think ahead” for reminders, a brief of your day and draft replies.'],
   build: ['Build', 'Your canvas. Claude, Codex and normal terminals sit here side by side, and each one is a tab.', 'Drag a tab by its title to move it, pull any edge or corner to resize it, and scroll on the background to move around.', [
     ['.launch', 'Open something', 'Shell is a normal terminal. Claude and Codex are the AIs that write code for you, with your own account. If one is not connected yet, its button helps you connect it.', 'They open in the workspace you chose below. Make one for each thing you work on with “+ New workspace”.'],
     ['.look', 'Terminal or Aether', 'Terminal shows Claude and Codex the way they normally look. Aether shows the same thing as a chat you can make your own.', 'Choose one before you open a tab. In an Aether tab, the plus attaches files, / lists your skills and @ finds a file. Press Customize for its theme, colors, background, buttons, quick prompts, and how the AI behaves.'],
