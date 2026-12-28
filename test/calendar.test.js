@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import ICAL from 'ical.js';
 import { calendar, icsEvents, linkUrl } from '../lib/calendar.js';
 
 const ics = (...events) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'X-WR-CALNAME:Sample', 'BEGIN:VTIMEZONE', 'TZID:America/Los_Angeles', 'BEGIN:DAYLIGHT', 'TZOFFSETFROM:-0800', 'TZOFFSETTO:-0700', 'DTSTART:19700308T020000', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU', 'END:DAYLIGHT', 'BEGIN:STANDARD', 'TZOFFSETFROM:-0700', 'TZOFFSETTO:-0800', 'DTSTART:19701101T020000', 'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU', 'END:STANDARD', 'END:VTIMEZONE', ...events.flatMap((e) => ['BEGIN:VEVENT', ...e, 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n');
@@ -34,6 +35,10 @@ test('a link is read, a change is handed to the AI and stays pending until the c
   let v = await r['GET /api/calendar'](null, q);
   assert.deepEqual([v.calendars[0].name, v.events.map((e) => e.title)], ['Sample', ['Lunch']]);
   assert.ok(!JSON.stringify(v).includes('secret-token'));
+  // Looking again does not read the whole calendar again.
+  const parse = t.mock.method(ICAL, 'parse');
+  assert.deepEqual((await r['GET /api/calendar'](null, q)).events, v.events);
+  assert.equal(parse.mock.callCount(), 0);
   await r['POST /api/calendar/save']({ cal: v.calendars[0].id, title: 'Call', start: utc('2026-03-03T15:00'), end: utc('2026-03-03T15:30') });
   assert.match(asked[0], /Add this event: .*Call.*2026-03-03 10:00/);
   await r['POST /api/calendar/remove']({ was: v.events[0] });

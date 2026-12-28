@@ -7,7 +7,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import WebSocket from 'ws';
 import { find } from '../lib/find.js';
-import { claudeRecord, codexReader, cost, records, summarise } from '../lib/usage.js';
+import { claudeRecord, codexReader, cost, keepCosts, records, summarise } from '../lib/usage.js';
 
 const prices = JSON.parse(fs.readFileSync(new URL('../prices.json', import.meta.url)));
 const base = { input: 0, read: 0, write5m: 0, write1h: 0, output: 0, searches: 0 };
@@ -55,6 +55,22 @@ test('repeated replies count once, across files, and damaged lines are skipped',
   fs.appendFileSync(path.join(dir, 'c.jsonl'), `${JSON.stringify(line('y', { input_tokens: 100, output_tokens: 0 })).slice(60)}\n`);
   const [again] = await Promise.all([records(home), records(home)]);
   assert.equal(summarise(again, prices, 7).totals.tokens, 114);
+  // A log that this account may not read hides nothing else. (Root may read everything.)
+  fs.mkdirSync(path.join(dir, 'locked'));
+  fs.writeFileSync(path.join(dir, 'locked.jsonl'), '', { mode: 0 });
+  fs.chmodSync(path.join(dir, 'locked'), 0);
+  assert.equal(summarise(await records(home), prices, 7).totals.tokens, 114);
+});
+test('the cost of a day stays after its logs are deleted', () => {
+  const now = new Date('2026-12-28T12:00').getTime(), at = (days, model = 'claude-opus-5-6') => ({ ...base, tool: 'Claude', cwd: '/c', model, output: 1e6, t: now - days * 86_400_000 });
+  const kept = {}, sum = () => Object.values(kept).reduce((a, b) => a + b, 0);
+  assert.deepEqual(keepCosts(kept, [at(0), at(200), at(1, 'mystery')], prices, now), { changed: true, unpriced: ['mystery'] });
+  near(sum(), 40); // also what is older than 90 days
+  assert.equal(keepCosts(kept, [at(0)], prices, now).changed, false);
+  assert.equal(keepCosts(kept, [], prices, now).changed, false);
+  near(sum(), 40);
+  keepCosts(kept, [at(0), at(0)], prices, now);
+  near(sum(), 60);
 });
 
 test('Windows: npm launchers resolve to the real program, never to cmd.exe', () => {
@@ -75,29 +91,64 @@ test('Windows: npm launchers resolve to the real program, never to cmd.exe', () 
 test('server: terminals work and other websites are refused', async (t) => {
   const PORT = 4991, H = `127.0.0.1:${PORT}`, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pos-')), folder = path.join(dir, 'my-site');
   fs.mkdirSync(folder);
-  fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify({ workspaces: [folder] })); // as early copies saved it
-  const app = spawn(process.execPath, ['server.js'], { cwd: new URL('..', import.meta.url), env: { ...process.env, PORT, PERSONAL_OS_DATA: dir, NO_OPEN: '1' } });
+  fs.mkdirSync(path.join(dir, 'bin'));
+  fs.writeFileSync(path.join(dir, 'bin/claude'), '#!/bin/sh\nexec cat\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify({ workspaces: [folder], deals: [{ id: 'old', brand: 'Before', contact: '', channel: '', amount: 5, stage: 'talks' }] })); // as early copies saved it
+  const app = spawn(process.execPath, ['server.js'], { cwd: new URL('..', import.meta.url), env: { ...process.env, PATH: `${path.join(dir, 'bin')}${path.delimiter}${process.env.PATH}`, PORT, PERSONAL_OS_DATA: dir, NO_OPEN: '1' } });
   t.after(() => app.kill());
-  await new Promise((r) => app.stdout.once('data', r));
+  const ticket = `/?ticket=${String(await new Promise((r) => app.stdout.once('data', r))).match(/ticket=(\w+)/)[1]}`;
   const call = (method, url, body, headers = {}) => new Promise((ok, no) => {
-    const q = http.request({ host: '127.0.0.1', port: PORT, method, path: url, headers: { host: H, ...headers } }, async (res) => {
+    const q = http.request({ host: '127.0.0.1', port: PORT, method, path: url, headers: { host: H, cookie, ...headers } }, async (res) => {
       let text = '';
       for await (const c of res) text += c;
-      ok({ code: res.statusCode, text });
+      ok({ code: res.statusCode, text, cookie: res.headers['set-cookie']?.[0] });
     });
     q.on('error', no).end(body && JSON.stringify(body));
   });
+  let cookie = '';
   const mine = { origin: `http://${H}` };
+  // Another account on this computer reaches the port as well, but gets only the files of the app itself.
+  assert.equal((await call('GET', '/')).code, 200);
+  for (const url of ['/api/state', '/result/x', '/backgrounds/x.jpg']) assert.equal((await call('GET', url)).code, 403);
+  assert.equal((await call('POST', '/api/sessions', { kind: 'shell' }, mine)).code, 403);
+  assert.equal((await call('POST', '/api/ticket', {}, mine)).code, 403);
+  await assert.rejects(new Promise((ok, no) => new WebSocket(`ws://${H}/alerts`, mine).on('open', ok).on('error', no)));
+  assert.equal((await call('GET', '/?ticket=wrong')).cookie, undefined);
+  const first = await call('GET', ticket);
+  assert.match(first.cookie, /HttpOnly; SameSite=Strict/);
+  cookie = first.cookie.split(';')[0];
+  assert.equal((await call('GET', ticket)).cookie, undefined); // a ticket works once
+  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(dir, 'key')).mode & 0o077, 0);
+  // A second copy finds the first one through the key in the folder.
+  const second = spawn(process.execPath, ['server.js'], { cwd: new URL('..', import.meta.url), env: { ...process.env, PORT, PERSONAL_OS_DATA: dir, NO_OPEN: '1' } });
+  let said = '';
+  second.stdout.on('data', (d) => { said += d; });
+  assert.equal(await new Promise((r) => second.on('exit', r)), 0);
+  assert.match(said, /already running/);
+  assert.match((await call('GET', said.match(/\/\?ticket=\w+/)[0])).cookie, /^aether-/);
   assert.equal((await call('GET', '/api/state')).code, 200);
   assert.equal((await call('GET', '/api/state', null, { host: 'evil.test' })).code, 403);
   assert.equal((await call('POST', '/api/sessions', { kind: 'shell' })).code, 403);
   assert.equal((await call('POST', '/api/sessions', { kind: 'shell' }, { origin: 'https://evil.test' })).code, 403);
   assert.equal((await call('GET', '/%2e%2e/server.js')).code, 404);
+  // A chat has no terminal and no token, so nobody can report in its name.
+  if (process.platform !== 'win32') {
+    const chat = JSON.parse((await call('POST', '/api/sessions', { kind: 'claude', look: 'aether' }, mine)).text), report = JSON.stringify({ hook_event_name: 'Stop' });
+    assert.ok(chat.id);
+    cookie = '';
+    assert.equal((await call('POST', '/hook/undefined', report)).code, 403);
+    cookie = first.cookie.split(';')[0];
+    await call('POST', '/api/end', { id: chat.id }, mine);
+  }
+  // An address that cannot be read must not stop the app. A web page can ask for one.
+  await new Promise((r) => http.request({ host: '127.0.0.1', port: PORT, path: '//', headers: { host: H, cookie, ...mine, connection: 'Upgrade', upgrade: 'websocket' } }).on('error', r).end());
+  assert.equal((await call('GET', '/api/state')).code, 200);
   assert.equal((await call('GET', '/%2e%2e%5cserver.js')).code, 404);
   assert.equal((await call('POST', '/api/sessions', { kind: 'ssh', host: '-oProxyCommand=x' }, mine)).code, 400);
-  assert.equal((await call('POST', '/api/deals', [{ id: '1', brand: 'A', amount: -5, stage: 'paid' }], mine)).code, 400);
-  assert.equal((await call('POST', '/api/deals', [{ id: '1', brand: 'A', amount: 500, stage: 'paid' }], mine)).code, 200);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'data.json'))).deals[0].amount, 500);
+  const deal = (item) => call('POST', '/api/item', { list: 'deals', item }, mine), saved = () => JSON.parse(fs.readFileSync(path.join(dir, 'data.json'))).deals;
+  assert.equal((await deal({ id: '1', brand: 'A', amount: -5, stage: 'paid' })).code, 400);
+  assert.equal((await deal({ id: '1', brand: 'A', amount: 500, stage: 'paid' })).code, 200);
+  assert.deepEqual(saved().map((d) => d.amount), [5, 500]); // the deal of the earlier copy is still there
 
   const state = async () => JSON.parse((await call('GET', '/api/state')).text), space = async (url, body) => { const r = await call('POST', `/api/workspaces${url}`, body, mine); return { code: r.code, ...JSON.parse(r.text) }; };
   const [old] = (await state()).workspaces;
@@ -115,8 +166,8 @@ test('server: terminals work and other websites are refused', async (t) => {
   assert.ok(fs.existsSync(folder));
 
   const { id } = JSON.parse((await call('POST', '/api/sessions', { kind: 'shell' }, mine)).text);
-  await assert.rejects(new Promise((ok, no) => new WebSocket(`ws://${H}/ws?id=${id}`, { origin: 'https://evil.test' }).on('open', ok).on('error', no)));
-  const ws = new WebSocket(`ws://${H}/ws?id=${id}`, mine);
+  await assert.rejects(new Promise((ok, no) => new WebSocket(`ws://${H}/ws?id=${id}`, { origin: 'https://evil.test', headers: { cookie } }).on('open', ok).on('error', no)));
+  const ws = new WebSocket(`ws://${H}/ws?id=${id}`, { ...mine, headers: { cookie } });
   const out = await new Promise((ok, no) => {
     let text = '';
     setTimeout(() => no(new Error(`no answer: ${text}`)), 20000).unref();

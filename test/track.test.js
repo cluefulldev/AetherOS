@@ -18,6 +18,15 @@ test('money adds up in cents, with paid deals', () => {
   assert.deepEqual([m.in, m.out, m.profit, m.sources.g], [500.3, 20, 480.3, .3]);
   assert.equal(moneyBetween(d, '0000', '2026-02-28').in, 507.3);
 });
+test('a deal can change one thing at a time, and keeps the day it was paid', () => {
+  const deal = (x, old) => cleanItem('deals', { id: '1', ...x }, old), a = deal({ brand: 'A', amount: '500', stage: 'talks', due: '2027-01-31' });
+  assert.deepEqual(a, { id: '1', brand: 'A', contact: '', channel: '', amount: 500, stage: 'talks', due: '2027-01-31' });
+  const paid = deal({ stage: 'paid' }, a);
+  assert.deepEqual([paid.brand, paid.due, paid.paidOn], ['A', '2027-01-31', today()]);
+  const before = { ...paid, paidOn: '2026-01-09' };
+  assert.deepEqual([deal({ due: '', paidOn: '2020-01-01' }, before).paidOn, deal({ due: '' }, before).due, deal({ stage: 'talks' }, before).paidOn], ['2026-01-09', undefined, undefined]);
+  for (const bad of [{ brand: ' ' }, { amount: -5 }, { amount: 'x' }, { stage: 'x' }]) assert.throws(() => deal(bad, a));
+});
 test('goals are reached once, and monthly ones again next month', () => {
   const d = { ...empty(), channels: [{ id: 'c', history: [{ day: today(), followers: 100, views: 5 }] }], goals: [{ id: 'a', metric: 'followers', target: 100 }, { id: 'b', metric: 'income', target: 1, reached: '2020-01-01' }] };
   assert.deepEqual(reachedGoals(d, overview(d).values).map((g) => g.id), ['a']);

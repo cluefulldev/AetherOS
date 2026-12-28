@@ -4,8 +4,8 @@ if ! node -e "process.exit(process.versions.node.localeCompare('20.11', 'en', {n
   echo "Aether OS needs Node.js 20.11 or newer. Install the LTS version from https://nodejs.org and then open this file again."
   exit 1
 fi
-if [ ! -d node_modules/ws ]; then
-  echo "Setting up. This happens once and takes about a minute."
+if ! npm ls --omit=dev >/dev/null 2>&1; then
+  echo "Setting up. This happens once for each version and takes about a minute."
   npm install || { echo "Setup did not finish. The message above says why."; exit 1; }
 fi
 echo "Keep this window open. Closing it ends the app and every terminal in it."

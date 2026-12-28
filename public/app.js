@@ -34,6 +34,7 @@ export async function api(url, body) {
     r = await fetch(`/api/${url}`, body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) });
   } catch { throw new Error('The app is not running. Start it again with npm start.'); }
   const x = await r.json();
+  if (r.status === 403 && S) location.reload(); // the app was started again, and the empty page says what to do
   if (!r.ok) throw new Error(x.error);
   return x;
 }
@@ -506,7 +507,8 @@ function dealsPage(el) {
   el.innerHTML = `<div class="page"><div class="row"><h1>Brand Deals</h1><button class="btn push" id="toSources">Sources</button></div><div class="tiles" id="tiles"></div><div class="panel">
     <form class="form"><input name="brand" required maxlength="200" placeholder="Brand" aria-label="Brand"><input name="contact" maxlength="200" placeholder="Contact" aria-label="Contact"><input name="channel" maxlength="200" placeholder="Channel" aria-label="Channel"><input name="amount" type="number" min="0" step="any" required placeholder="Amount ($)" aria-label="Amount in dollars"><input name="due" type="date" aria-label="Deadline" title="Deadline, if there is one"><select name="stage" aria-label="Stage">${options('talks')}</select><button class="btn">Add deal</button></form>
     <input id="filter" style="width:100%" aria-label="Filter deals" placeholder="Filter: a brand, contact or channel, or /talks /production /paid /declined"><div id="list"></div></div><div class="panel stack" id="outreach" hidden></div></div>`;
-  const saveDeals = async (next) => { S.deals = await api('deals', next); draw(); };
+  // One deal at a time, so another window's changes stay.
+  const change = async (way, x) => { S.deals = (await api(way, { list: 'deals', ...x })).deals; draw(); };
   const draw = () => {
     const all = [...S.deals, ...S.sources.deals]; // the ones from a source are changed there
     const sum = (list) => list.reduce((n, d) => n + Math.round(d.amount * 100), 0) / 100;
@@ -519,15 +521,15 @@ function dealsPage(el) {
   };
   $('form', el).onsubmit = guard(async (e) => {
     e.preventDefault();
-    await saveDeals([...S.deals, { id: crypto.randomUUID(), ...Object.fromEntries(new FormData(e.target)) }]);
+    await change('item', { item: { id: crypto.randomUUID(), ...Object.fromEntries(new FormData(e.target)) } });
     e.target.reset();
     e.target.brand.focus();
   });
   $('#filter').oninput = draw;
-  $('#list').onchange = guard((e) => saveDeals(S.deals.map((d) => d.id === e.target.closest('tr').dataset.id ? { ...d, [e.target.dataset.due === undefined ? 'stage' : 'due']: e.target.value } : d)));
+  $('#list').onchange = guard((e) => change('item', { item: { id: e.target.closest('tr').dataset.id, [e.target.dataset.due === undefined ? 'stage' : 'due']: e.target.value } }));
   $('#list').onclick = (e) => {
     const b = e.target.closest('button');
-    if (b) sure(b, 'Remove?', guard(() => saveDeals(S.deals.filter((d) => d.id !== b.closest('tr').dataset.id))));
+    if (b) sure(b, 'Remove?', guard(() => change('remove', { id: b.closest('tr').dataset.id })));
   };
   // Someone from the log becomes a deal: the form is filled in and waits for the amount.
   const log = () => outreach($('#outreach'), (r) => { const f = $('form', el); f.brand.value = r.who; f.channel.value = r.channel; f.scrollIntoView({ block: 'center' }); f.amount.focus(); });
@@ -620,7 +622,7 @@ function chart(el, data) {
 // ---------- start ----------
 document.body.classList.toggle('app', !!desktop);
 await guard(async () => {
-  S = await api('state');
+  try { S = await api('state'); } catch (e) { $('#page').innerHTML = `<div class="page"><h1>Aether OS</h1><p>${esc(e.message)}</p></div>`; return; }
   $('#nav').after(edge('nav'));
   $('#show').onclick = toggleBars;
   if (!PAGES[page] && !tabs().includes(page)) page = tabs()[0] ?? 'settings';

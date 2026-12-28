@@ -3,8 +3,9 @@ title Aether OS
 cd /d "%~dp0"
 node -e "process.exit(process.versions.node.localeCompare('20.11', 'en', {numeric: true}) >= 0 ? 0 : 1)" >nul 2>nul
 if errorlevel 1 goto nonode
-if exist "node_modules\ws" goto start
-echo Setting up. This happens once and takes about a minute.
+call npm ls --omit=dev >nul 2>nul
+if not errorlevel 1 goto start
+echo Setting up. This happens once for each version and takes about a minute.
 call npm install
 if errorlevel 1 goto failed
 :start
