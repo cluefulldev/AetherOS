@@ -20,6 +20,7 @@ import { PRESET, claudeRules, codexRules, goesAhead } from './lib/permissions.js
 import { signIn } from './lib/signin.js';
 import { sources } from './lib/sources.js';
 import { calendar } from './lib/calendar.js';
+import { pastChats } from './lib/chats.js';
 import { voices } from './lib/voices.js';
 import { askClaude, codexWindows } from './lib/limits.js';
 import { codexLimits, keepCosts, records, summarise } from './lib/usage.js';
@@ -136,7 +137,7 @@ async function filesIn(dir) {
 let codexModels = null;
 
 // ---------- alerts ----------
-// 'alert' carries { type: 'finished' | 'input' | 'goal', session, agent, name }. The page speaks it and the Mac app shows it.
+// 'alert' carries { type: 'finished' | 'input' | 'goal' | 'live', session, agent, name }. The page speaks it and the Mac app shows it.
 export const events = new EventEmitter();
 const recent = [];
 function announce(alert) {
@@ -174,7 +175,7 @@ async function tailscale() {
 }
 
 // A terminal belongs to the workspace it was opened in, or to the one that has its folder.
-async function open({ kind, workspace, cwd, prompt = '', agent, host, look, connect, pay }) {
+async function open({ kind, workspace, cwd, prompt = '', agent, host, look, connect, pay, resume }) {
   need(['shell', 'claude', 'codex', 'ssh'].includes(kind), 'Unknown terminal type.');
   const w = data.workspaces.find((x) => cwd && x.folder === cwd) ?? data.workspaces.find((x) => x.id === workspace) ?? data.workspaces[0];
   const named = !cwd || w?.folder === cwd ? w?.name : null;
@@ -197,6 +198,11 @@ async function open({ kind, workspace, cwd, prompt = '', agent, host, look, conn
       need(['claude', 'codex'].includes(kind) && !(kind === 'codex' && a.loose), 'That skill works in Claude only.');
       ({ args, prompt } = withSkill(a, kind, prompt));
       title = a.title;
+    }
+    if (resume !== undefined) {
+      need(typeof resume === 'string' && /^[0-9a-f][0-9a-f-]{7,63}$/i.test(resume), 'Bad request.');
+      args = kind === 'claude' ? ['--resume', resume] : ['resume', resume];
+      look = 'terminal'; // a terminal shows what was said before, an Aether tab would start out empty
     }
     if (look === 'aether') return openChat({ kind, workspace, cwd, prompt, agent, title, args });
     args = withMemory(kind, args);
@@ -328,8 +334,8 @@ async function live() {
     [p.id, await fetch(p.url, { signal: AbortSignal.timeout(6000) }).then((r) => { r.body?.cancel(); return r.status < 500 && r.status !== 404; }, () => false)])));
 }
 // Photos arrive as JPEG from the page. A Mac can also turn formats the page cannot read, such as HEIC, into JPEG.
-async function addPicture(bytes) {
-  const name = `${randomUUID()}.jpg`, file = path.join(PICTURES, name);
+async function addPicture(bytes, cover) {
+  const name = `${cover ? 'cover-' : ''}${randomUUID()}.jpg`, file = path.join(PICTURES, name);
   need(bytes.length > 100, 'That file is empty.');
   if (bytes[0] === 0xff && bytes[1] === 0xd8) fs.writeFileSync(file, bytes);
   else {
@@ -341,7 +347,11 @@ async function addPicture(bytes) {
   }
   return { name };
 }
-const pictures = () => fs.readdirSync(PICTURES).filter((f) => PICTURE.test(f));
+const pictures = () => fs.readdirSync(PICTURES).filter((f) => PICTURE.test(f) && !f.startsWith('cover-'));
+// The picture of a project goes when the project stops using it.
+function dropCover(old) {
+  if (/^cover-[\w-]+\.jpg$/.test(old?.cover) && !data.projects.some((p) => p.cover === old.cover)) fs.rmSync(path.join(PICTURES, old.cover), { force: true });
+}
 const PICTURE = /^[\w-]+\.jpg$/;
 
 // ---------- connections and Aether tabs ----------
@@ -529,6 +539,11 @@ const api = {
   'GET /api/own': () => ({ ...OWN, ...book.own() }),
   'GET /api/track': track,
   'GET /api/live': live,
+  'GET /api/chats': (_, q) => {
+    const p = data.projects.find((x) => x.id === q.get('project'));
+    need(p, 'That project is gone.');
+    return p.folder ? pastChats(p.folder, HOME) : [];
+  },
   'POST /api/settings': async (change) => {
     if (change.elevenKey) await talk.mine(String(change.elevenKey).trim()); // a wrong key is not saved
     data.settings = cleanSettings(change, data.settings);
@@ -539,8 +554,12 @@ const api = {
   },
   'POST /api/item': async ({ list, item }) => {
     need(LISTS.includes(list), 'Bad request.');
-    const i = data[list].findIndex((x) => x.id === item?.id), clean = cleanItem(list, item, data[list][i]);
+    const i = data[list].findIndex((x) => x.id === item?.id), old = data[list][i], clean = cleanItem(list, item, old);
     if (i < 0) data[list].push(clean); else data[list][i] = clean;
+    if (list === 'projects') {
+      dropCover(old);
+      if (old && old.status !== 'live' && clean.status === 'live') announce({ type: 'live', name: clean.name });
+    }
     if (['games', 'channels'].includes(list)) {
       const only = { games: [], channels: [], [list]: [clean] };
       await pull(only, data.settings.youtubeKey, problems);
@@ -551,7 +570,9 @@ const api = {
   },
   'POST /api/remove': ({ list, id }) => {
     need(LISTS.includes(list), 'Bad request.');
+    const old = data[list].find((x) => x.id === id);
     data[list] = data[list].filter((x) => x.id !== id);
+    if (list === 'projects') dropCover(old);
     problems.delete(id);
     return tracked();
   },
@@ -619,7 +640,7 @@ const server = http.createServer(async (req, res) => {
     }
     // Only the files of the app itself are open to everyone.
     if (!known(req) && (req.method !== 'GET' || /^\/(api|result|backgrounds)\//.test(url.pathname))) return json(403, { error: LOCKED });
-    if (req.method === 'POST' && url.pathname === '/api/picture') return json(200, await addPicture(await bytes(req)));
+    if (req.method === 'POST' && url.pathname === '/api/picture') return json(200, await addPicture(await bytes(req), url.searchParams.has('cover')));
     if (req.method === 'POST' && url.pathname === '/api/say') {
       const x = await talk.say(await body(req));
       return res.writeHead(200, { 'content-type': x.type, 'cache-control': 'no-store' }).end(x.data);

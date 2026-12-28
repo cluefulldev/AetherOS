@@ -30,6 +30,10 @@ tabs, Shift+Enter starts a new line.
     the rows without asking the AI, so it takes nothing from your plan. These are read every 15 minutes.
   - Keys stay in `~/.personal-os/data.json`, readable only by your user account, and each goes only to its own service. The rows are in
     `~/.personal-os/sources/`.
+- **Projects:** the ring on a card fills up as you tick off to-dos, and the first open to-do is the next step. See them as a gallery, a board or a
+  timeline. Open a card for its to-dos, notes, links, numbers, dates and look. “Jump back in” goes to the chat that is open in the project's folder, or
+  opens a workspace there with a new one. “Chats” lists the latest ones Claude Code and Codex logged for that folder on this computer. Choose one to go
+  on with it in a terminal. The notes stay in `~/.personal-os/data.json` and your own cover pictures in `~/.personal-os/backgrounds/`.
 - **Workspaces** in Build are yours: add, rename and delete them. Each one shows its own tabs and can start them in a folder.
   Deleting one ends what is open in it and never touches files. Dropping a folder on the Mac app makes one too.
 - **Terminal or Aether:** the switch in Build decides how Claude and Codex open. Aether is a clean chat on top of the
