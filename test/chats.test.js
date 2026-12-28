@@ -7,7 +7,7 @@ import { pastChats } from '../lib/chats.js';
 
 test('earlier chats of one folder, newest first, with a readable title', async (t) => {
   for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME']) { const was = process.env[k]; delete process.env[k]; t.after(() => { if (was !== undefined) process.env[k] = was; }); }
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pos-'))), folder = path.join(home, 'my site');
+  const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'pos-'))), folder = path.join(home, 'my site');
   fs.mkdirSync(folder);
   const put = (file, list, days) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `${list.map((x) => JSON.stringify(x)).join('\n')}\n{"half`); const at = new Date(Date.now() - days * 864e5); fs.utimesSync(file, at, at); };
   const user = (content, more) => ({ type: 'user', message: { role: 'user', content }, ...more }), logs = path.join(home, '.claude/projects', folder.replace(/[^a-zA-Z0-9]/g, '-'));
