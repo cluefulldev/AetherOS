@@ -34,7 +34,13 @@ tabs, Shift+Enter starts a new line.
   Deleting one ends what is open in it and never touches files. Dropping a folder on the Mac app makes one too.
 - **Terminal or Aether:** the switch in Build decides how Claude and Codex open. Aether is a clean chat on top of the
   same installed program and sign-in, with buttons when Claude asks for permission. Codex cannot ask there: it may change
-  files in its folder without asking, and cannot reach outside it.
+  files in its folder without asking, or only read if you choose that under Permissions, and cannot reach outside it.
+- **Permissions** (first-time setup or Customize): choose what goes ahead and what asks first. Aether hands this to Claude Code as its own
+  permission rules for the tabs you open here, so you are asked once, and your saved Claude settings stay as they are. Rules there that ask or forbid still count.
+  - Sending, deleting and buying are recognized by the command (`git push`, `rm`) or by the name of the connector's tool (`send_message`). A connector tool Aether
+    does not recognize asks. Claude's auto mode is off in these tabs, because there Claude decides by itself. If you let commands go ahead, a script can still delete or send without asking.
+  - In your home folder, hidden files and Library always ask, also when changing files goes ahead.
+  - Codex has no such rules. Its sandbox keeps commands inside the folder and off the internet, or lets it only read if changing files asks first.
 - **Connect account** (first-time setup, Customize, or the Claude and Codex buttons in Build) uses what is installed. If something is missing it runs
   the official installer, then `claude auth login` or `codex login`, in a small terminal you can see.
 - **Customize an Aether tab:** themes, colors, a picture or see-through background, font and size, how messages look, which buttons

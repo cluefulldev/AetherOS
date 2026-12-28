@@ -390,6 +390,25 @@ export function listen() {
   connect();
 }
 
+// ---------- permissions ----------
+const MAY = {
+  edit: ['Create and change files', 'In the folder of its tab. Anywhere else it asks.'], commands: ['Run commands', 'Such as tests, installs and scripts. Commands that only look at files never ask.'], web: ['Read the web', 'Search and open pages.'],
+  send: ['Send or publish', 'Emails, messages, posts, git push.'], delete: ['Delete', 'Files, emails, events and so on.'], buy: ['Buy or pay', 'Anything that costs money.'],
+};
+// Returns a function that saves what the form shows.
+function permissions(box, own = !S.settings.permissions) {
+  const now = S.settings.permissions ?? S.preset;
+  box.innerHTML = `<form>${Object.entries(MAY).map(([k, [name, help]]) => `<label class="row line"><span style="flex:1">${name}<br><span class="dim small">${help}</span></span><select name="${k}">${options({ go: 'Go ahead', ask: 'Ask first' }, now[k] ? 'go' : 'ask')}</select></label>`).join('')}
+    <label class="line"><input type="checkbox" name="own" ${own ? 'checked' : ''}> Leave it to the settings Claude and Codex already have</label></form>
+    <p class="warn small" data-note="commands">A script can also delete or send things, and Aether cannot see that beforehand. Ask first is safer.</p><p class="dim small">Codex follows only the first choice. In an Aether tab it cannot ask, so with “Ask first” it only reads there.</p>`;
+  const f = $('form', box), show = () => { for (const s of f.querySelectorAll('select')) s.disabled = f.own.checked; $('[data-note]', box).hidden = f.own.checked || f.commands.value !== 'go'; };
+  const save = () => set({ permissions: f.own.checked ? null : Object.fromEntries(Object.keys(MAY).map((k) => [k, f[k].value === 'go'])) });
+  f.onsubmit = (e) => e.preventDefault();
+  f.onchange = guard(() => { show(); return save(); });
+  show();
+  return save;
+}
+
 // ---------- Customize ----------
 const SAYS = { finished: ['When work is finished', 'You can use {agent} and {name}.'], input: ['When it needs you', 'You can use {agent} and {name}.'], goal: ['When you reach a goal', 'You can use {name}.'], event: ['Before an event starts', 'You can use {name} and {minutes}.'] };
 const voicePicker = () => `<select data-v="voice" aria-label="Voice"><option value="">Automatic</option>${voices().map((x) => `<option ${x.name === S.settings.voice.voice ? 'selected' : ''} value="${esc(x.name)}">${esc(x.name)} (${esc(x.lang)})</option>`).join('')}</select>`;
@@ -463,6 +482,7 @@ export function settingsPage(el) {
       <p class="dim small">{agent} becomes Claude or Codex, and {name} becomes the workspace, the goal or the event. This works for Claude and Codex opened from this app.</p>
       ${desktop ? `<label class="line"><input type="checkbox" id="notify" ${s.notify ? 'checked' : ''}> Also show a Mac notification when I am in another app</label>` : ''}</section>
     <section class="panel"><h2>Connections</h2><div id="connections"><p class="dim">Checking…</p></div></section>
+    <section class="panel"><h2>Permissions</h2><p>What Claude and Codex may do on their own when you open them here.</p><div id="permissions"></div><p class="dim small">Aether tabs follow a change from the next message on. Terminals that are open keep what they started with.</p></section>
     <section class="panel"><h2>Name and sections</h2><label class="row line">Your name <input id="name" maxlength="40" value="${esc(s.name)}" placeholder="${esc(S.user)}"></label><div id="tabList"></div></section>
     <section class="panel"><h2>YouTube</h2><p>${s.youtubeKey ? 'Connected. Views and subscribers update by themselves.' : 'With a free key from Google, your YouTube numbers update by themselves.'}</p>
       <form id="key" class="row"><input name="key" type="password" autocomplete="off" required aria-label="YouTube API key" placeholder="${s.youtubeKey ? 'Paste a new key to replace it' : 'Paste your key'}" style="flex:1"><button class="btn">Save</button>${s.youtubeKey ? '<button type="button" id="unkey">Disconnect</button>' : ''}</form>
@@ -499,6 +519,7 @@ export function settingsPage(el) {
   tabChooser($('#tabList'), true);
   engines($('#engine'));
   guard(connections)($('#connections'));
+  permissions($('#permissions'));
   if (!voices().length) speechSynthesis.addEventListener('voiceschanged', () => { const old = $('[data-v=voice]'); if (old) old.outerHTML = voicePicker(); }, { once: true });
 }
 function tabChooser(box, order) {
@@ -539,6 +560,10 @@ export function setup() {
       box.innerHTML = '<p>Aether OS works with your own Claude or ChatGPT account. If Claude Code or Codex is on this computer already, it is used from the start.</p><div><p class="dim">Checking…</p></div><p class="dim">You can do this later under Customize.</p>';
       accounts(box.children[1]);
     }],
+    ['Choose what it may do', (box) => {
+      box.innerHTML = `<p>Claude and Codex can do some things on their own and ask you before others. You can change this later under Customize.</p><div></div>${S.mac ? '<p class="dim small">macOS asks you itself before Aether uses the microphone, your calendar or a protected folder.</p>' : ''}`;
+      return permissions(box.children[1], S.settings.setup && !S.settings.permissions);
+    }],
     ['Choose your sections', (box) => { box.innerHTML = '<p>Turn off what you do not need. You can change this later under Customize.</p><div class="two"></div>'; tabChooser($('.two', box), false); }],
     ['Add what you track', (box) => {
       box.innerHTML = `<p>All of this is optional.</p><form class="row" data-list="channels"><select name="platform" aria-label="Platform">${options(PLATFORMS)}</select><input name="handle" required maxlength="200" placeholder="@yourname" aria-label="Channel or account" style="flex:1"><button class="btn">Add</button></form>
@@ -558,8 +583,8 @@ export function setup() {
     d.innerHTML = `<div class="stack"><div class="row"><h1>${steps[step][0]}</h1><span class="dim push">${step + 1} of ${steps.length}</span></div><div id="step" class="stack"></div><div class="row"><button id="skip">Skip</button><button id="prev" class="push" ${step ? '' : 'hidden'}>Back</button><button id="next" class="btn ${step ? '' : 'push'}">${step === steps.length - 1 ? 'Start' : 'Next'}</button></div></div>`;
     $('#skip').onclick = () => d.close();
     $('#prev').onclick = () => { step--; draw(); };
-    $('#next').onclick = () => { if (step === steps.length - 1) return d.close(); step++; draw(); };
-    steps[step][1]($('#step'));
+    $('#next').onclick = guard(async (e) => { const b = e.currentTarget; b.disabled = true; try { await done?.(); } finally { b.disabled = false; } if (step === steps.length - 1) return d.close(); step++; draw(); });
+    const done = steps[step][1]($('#step')); // what a step still has to save
   };
   d.onclose = guard(async () => { d.remove(); await set({ setup: true }); go(location.hash.slice(1)); if (!S.settings.tour) tour(); });
   document.body.append(d);
