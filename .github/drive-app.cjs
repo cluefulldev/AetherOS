@@ -35,7 +35,8 @@ const until = async (fn, what, tries = 60) => { for (let i = 0; !(await fn()); i
     await page.waitForSelector('dialog.setup');
     await page.fill('#who', 'Sam');
     await page.click('#next'); await page.waitForSelector('[data-account=claude]');
-    await page.click('#next'); await page.click('#next');
+    await page.click('#next'); await page.waitForSelector('dialog [name=commands]'); await page.click('#next');
+    await page.waitForSelector('dialog .two'); await page.click('#next');
     await page.fill('dialog [data-list=games] [name=handle]', 'https://www.roblox.com/games/920587237/Adopt-Me');
     await page.click('dialog [data-list=games] .btn');
     await page.waitForFunction(() => /✓/.test(document.querySelector('#added').innerText));

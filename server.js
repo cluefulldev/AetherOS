@@ -14,6 +14,7 @@ import { myTabs } from './lib/mytabs.js';
 import { skills } from './lib/skills.js';
 import { dictation } from './lib/dictate.js';
 import { ASK, LOOK, aiArgs, cleanLook, readLook } from './lib/looks.js';
+import { PRESET, claudeRules, codexRules, goesAhead } from './lib/permissions.js';
 import { signIn } from './lib/signin.js';
 import { sources } from './lib/sources.js';
 import { calendar } from './lib/calendar.js';
@@ -175,13 +176,13 @@ async function open({ kind, workspace, cwd, prompt = '', agent, host, look, conn
     if (look === 'aether') return openChat({ kind, workspace, cwd, prompt, agent, title, args });
     if (prompt) args.push('--', prompt);
   }
-  const token = randomUUID();
+  const token = randomUUID(), may = data.settings.permissions;
   // Ask Claude and Codex to say when they stop. This adds to the person's own hooks and settings.
   if (kind === 'claude') {
     const hook = [{ hooks: [{ type: 'http', url: `http://127.0.0.1:${PORT}/hook/${token}`, timeout: 5 }] }];
-    args.unshift('--settings', JSON.stringify({ hooks: { UserPromptSubmit: hook, Stop: hook, Notification: hook } }));
+    args.unshift('--settings', JSON.stringify({ hooks: { UserPromptSubmit: hook, Stop: hook, Notification: hook, ...(may && { PermissionRequest: hook }) }, ...claudeRules(may, cwd, HOME) }));
   }
-  if (kind === 'codex') args.unshift('-c', 'tui.notification_method="osc9"', '-c', 'tui.notification_condition="always"');
+  if (kind === 'codex') args.unshift('-c', 'tui.notification_method="osc9"', '-c', 'tui.notification_condition="always"', ...codexRules(may));
   const bin = path.isAbsolute(cmd) ? [cmd] : locate(cmd);
   need(bin, `${cmd} is not installed on this computer.`);
   const p = pty.spawn(bin[0], [...bin.slice(1), ...args], { name: 'xterm-256color', cols: 90, rows: 26, cwd, env: { ...toolEnv, COLORTERM: 'truecolor' } });
@@ -222,11 +223,15 @@ function openChat({ kind, workspace, cwd, prompt, agent, title, args }) {
     changed.clear();
     for (const c of s.clients) c.send(news);
   };
-  s.chat = startChat({ kind, bin, args: aiArgs(kind, s.look.ai, s.args), cwd, env: toolEnv, changed: (i) => { changed.add(i.id); timer ??= setTimeout(flush, 40); }, turn: (type) => { turn(s, type); timer ??= setTimeout(flush, 40); } });
+  s.chat = startChat({ kind, bin, args: chatArgs(s), goes: (request) => goesAhead(data.settings.permissions, request), cwd, env: toolEnv, changed: (i) => { changed.add(i.id); timer ??= setTimeout(flush, 40); }, turn: (type) => { turn(s, type); timer ??= setTimeout(flush, 40); } });
   s.pty = { kill: s.chat.kill };
   sessions.set(s.id, s);
   if (prompt) s.chat.say(prompt);
   return view(s);
+}
+function chatArgs(s) {
+  const p = data.settings.permissions, own = s.kind === 'codex' ? codexRules(p, true) : p ? ['--settings', JSON.stringify(claudeRules(p, s.cwd, HOME))] : [];
+  return aiArgs(s.kind, s.look.ai, [...s.args, ...own]);
 }
 const chatNews = (s, items) => JSON.stringify({ busy: s.chat.busy, items: items.map(({ input, rules, ...i }) => ({ ...i, canAlways: !!rules?.length })) });
 const view = (s) => ({
@@ -381,7 +386,7 @@ const chatOf = (id) => { const s = sessions.get(id); need(s?.chat, 'That chat is
 const dress = (s, look) => {
   const same = JSON.stringify(look.ai) === JSON.stringify(s.look.ai);
   s.look = look;
-  if (!same) s.chat.use(aiArgs(s.kind, look.ai, s.args));
+  if (!same) s.chat.use(chatArgs(s));
   return view(s);
 };
 const lookRoutes = {
@@ -444,7 +449,7 @@ const api = {
     user: os.userInfo().username, home: HOME, mac: MAC, windowsBuild: WINDOWS ? Number(os.release().split('.')[2]) : null, tools: { claude: !!locate('claude'), codex: !!locate('codex') },
     workspaces: data.workspaces,
     myTabs: mine.list(), changed: mine.changed(), sessions: [...sessions.values()].map(view), skills: know.brief(), deals: data.deals, sources: book.view(), looks: data.looks, ears: hear.here,
-    settings: shownSettings(), pictures: pictures(),
+    settings: shownSettings(), preset: PRESET, pictures: pictures(),
   }),
   'GET /api/usage': async (_, q) => {
     const days = Number(q.get('days'));
@@ -494,6 +499,7 @@ const api = {
     if (change.elevenKey) await talk.mine(String(change.elevenKey).trim()); // a wrong key is not saved
     data.settings = cleanSettings(change, data.settings);
     save();
+    if ('permissions' in change) for (const s of sessions.values()) s.chat?.use(chatArgs(s)); // from the next message on
     if (change.youtubeKey) await fetchNumbers();
     return shownSettings();
   },
@@ -555,7 +561,11 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${HOSTS[0]}`);
     // Claude Code reports here. Only a program that knows a terminal's secret token gets through.
     const caller = url.pathname.startsWith('/hook/') && HOSTS.includes(req.headers.host) && [...sessions.values()].find((s) => url.pathname === `/hook/${s.token}`);
-    if (caller) { turn(caller, claudeEvent(await body(req))); return json(200, {}); }
+    if (caller) {
+      const j = await body(req);
+      turn(caller, claudeEvent(j));
+      return json(200, j.hook_event_name === 'PermissionRequest' && goesAhead(data.settings.permissions, j) ? { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } } : {});
+    }
     if (!trusted(req, req.method !== 'GET')) return json(403, { error: 'Not allowed.' });
     if (req.method === 'POST' && url.pathname === '/api/picture') return json(200, await addPicture(await bytes(req)));
     if (req.method === 'POST' && url.pathname === '/api/say') {
