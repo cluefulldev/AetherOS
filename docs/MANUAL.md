@@ -50,6 +50,15 @@ tabs, Shift+Enter starts a new line.
   they are. “Always there in Claude” (or Codex) puts a link to the skill in that program's folder. A marketplace is any public
   GitHub repository with skills. It is downloaded only when you open Marketplaces, and you see the files before you add one.
   Deleted skills move to `~/.personal-os/deleted-skills`.
+- **Memory** is off until you switch it on. The notes are Markdown files in `~/.personal-os/memory/<Group>/`. New Claude and Codex chats
+  opened from the app start with the first lines of each note (up to about 5,000 characters), and can read and change the files. Claude
+  normally asks before it changes one. Codex does not ask. Chats that are open already do not notice a switch.
+  A deleted note is really gone, though a chat that has read it still knows it.
+  - **Obsidian:** the notes move to the folder `Aether Memory` in the vault you choose, and back when you switch it off. Aether can make a vault
+    in `~/Aether Vault`. Open that folder as a vault in Obsidian once, because an app cannot add it there for you.
+  - **Graphify:** [Graphify](https://github.com/Graphify-Labs/graphify) reads the `[[links]]` in the notes and Aether draws the map. It runs on this
+    computer, gets none of your keys, and keeps its files in `~/.personal-os/memory-map/`. Switching it off deletes those, not Graphify itself:
+    `uv tool uninstall graphifyy` does that.
 - **Prices:** `prices.json` holds the price per million tokens. To add a Codex model or change a price, put the rows you
   want in `~/.personal-os/prices.json`. They win over the built-in ones and survive updates.
 

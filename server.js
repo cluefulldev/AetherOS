@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { WebSocketServer } from 'ws';
 import { find } from './lib/find.js';
 import { askOnce, endQuestions, startChat } from './lib/chat.js';
+import { memory } from './lib/memory.js';
 import { myTabs } from './lib/mytabs.js';
 import { skills } from './lib/skills.js';
 import { dictation } from './lib/dictate.js';
@@ -75,6 +76,29 @@ const know = skills({
   data: DATA, root: ROOT, home: HOME, claude: process.env.CLAUDE_CONFIG_DIR ?? path.join(HOME, '.claude'), codex: process.env.CODEX_HOME ?? path.join(HOME, '.codex'),
   state: data.skills ??= {}, save,
 });
+// ---------- memory ----------
+const recall = memory({
+  data: DATA, home: HOME, state: data.memory ??= {}, save, installed: () => !!locate('graphify'),
+  obsidian: path.join(MAC ? path.join(HOME, 'Library/Application Support') : WINDOWS ? env.APPDATA ?? HOME : env.XDG_CONFIG_HOME ?? path.join(HOME, '.config'), 'obsidian/obsidian.json'),
+  // Without the person's keys, so it has no way to ask an AI service.
+  graphify: (args, more) => { const [bin, ...first] = locate('graphify'); return run(bin, [...first, ...args], { cwd: DATA, timeout: 120_000, windowsHide: true, env: { ...Object.fromEntries(Object.entries(toolEnv).filter(([k]) => !/KEY|TOKEN|SECRET/i.test(k))), ...more } }); },
+});
+// The options that let Claude or Codex know the notes and change them.
+function withMemory(kind, args) {
+  const m = recall.brief();
+  return m ? [...aiArgs(kind, { personality: m.text }, args), '--add-dir', m.dir] : args;
+}
+const memoryRoutes = {
+  ...recall.routes,
+  // Obsidian opens a folder only after the person has added it there as a vault. Until then this shows the folder.
+  'POST /api/memory/open': () => {
+    need(MAC || WINDOWS, 'This works on a Mac and on Windows.');
+    const dir = recall.folder();
+    spawn(MAC ? '/usr/bin/open' : 'explorer.exe', [recall.known() ? `obsidian://open?path=${encodeURIComponent(dir)}` : dir], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+    return {};
+  },
+};
+
 // How Claude or Codex starts with a skill, also one that is not in their own folder. A long one is read from its file, because Windows limits how long a command can be.
 function withSkill(s, kind, prompt) {
   const file = `Follow the instructions in the file ${s.file}. Read it first.`;
@@ -158,8 +182,8 @@ async function open({ kind, workspace, cwd, prompt = '', agent, host, look, conn
   need(isDir(cwd), `The folder ${cwd} does not exist.`);
   let cmd = kind, args = [], title = named ?? (path.basename(cwd) || cwd);
   if (connect) {
-    need(['claude', 'codex'].includes(connect) && kind === 'shell', 'Unknown account.');
-    [[cmd, args], title] = [signIn(connect, { windows: WINDOWS, installed: !!locate(connect), key: pay === 'key' }), `Connect ${connect === 'claude' ? 'Claude' : 'Codex'}`];
+    need(['claude', 'codex', 'graphify'].includes(connect) && kind === 'shell', 'Unknown account.');
+    [[cmd, args], title] = [signIn(connect, { windows: WINDOWS, installed: !!locate(connect), key: pay === 'key' }), connect === 'graphify' ? 'Get Graphify' : `Connect ${connect === 'claude' ? 'Claude' : 'Codex'}`];
   } else if (kind === 'shell') {
     [cmd, args] = WINDOWS ? [locate('pwsh') ? 'pwsh' : 'powershell', ['-NoLogo']] : [process.env.SHELL ?? '/bin/sh', ['-l']];
   } else if (kind === 'ssh') {
@@ -173,6 +197,7 @@ async function open({ kind, workspace, cwd, prompt = '', agent, host, look, conn
       title = a.title;
     }
     if (look === 'aether') return openChat({ kind, workspace, cwd, prompt, agent, title, args });
+    args = withMemory(kind, args);
     if (prompt) args.push('--', prompt);
   }
   const token = randomUUID();
@@ -212,7 +237,7 @@ function openChat({ kind, workspace, cwd, prompt, agent, title, args }) {
   need(bin, `${kind} is not installed on this computer.`);
   const s = { id: randomUUID(), alert: null, kind, workspace, cwd, title, agent, clients: new Set(), exit: null, look: structuredClone(data.looks.base) };
   if (data.looks.kind !== kind) s.look.ai.model = ''; // the name of a model means nothing to the other AI
-  s.args = [...args, ...(kind === 'claude' ? ['--add-dir', ATTACHED] : [])];
+  s.args = [...withMemory(kind, args), ...(kind === 'claude' ? ['--add-dir', ATTACHED] : [])];
   // Words arrive many times a second, so changes go out together every 40 ms.
   const changed = new Set();
   let timer = null;
@@ -438,6 +463,7 @@ const api = {
   ...when.routes,
   ...book.routes,
   ...know.routes,
+  ...memoryRoutes,
   'GET /api/connections': async () => { const [claude, codex] = await Promise.all(['claude', 'codex'].map(signedIn)); return { claude, codex, services: mine.services() }; },
   'GET /api/sessions': () => [...sessions.values()].map(view),
   'GET /api/state': () => ({

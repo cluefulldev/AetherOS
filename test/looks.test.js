@@ -17,4 +17,5 @@ test('the AI starts with the chosen model, effort and personality', () => {
   assert.deepEqual(aiArgs('claude', ai, ['--append-system-prompt', 'Skill']), ['--append-system-prompt', 'Skill\n\nBe "brief"', '--model', 'opus', '--effort', 'max']);
   assert.deepEqual(aiArgs('codex', ai), ['-m', 'opus', '-c', 'model_reasoning_effort="xhigh"', '-c', 'developer_instructions="Be \\"brief\\""']);
   assert.deepEqual(aiArgs('claude', LOOK.ai), []);
+  assert.deepEqual(aiArgs('codex', { personality: 'B' }, aiArgs('codex', { personality: 'A "x"' })), ['-c', `developer_instructions=${JSON.stringify('A "x"\n\nB')}`]);
 });
