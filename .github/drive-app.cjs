@@ -254,6 +254,36 @@ const until = async (fn, what, tries = 60) => { for (let i = 0; !(await fn()); i
     await page.click('[aria-label="Change Big game"]'); await page.click('[data-delete]'); await page.click('text=End 1 and delete?');
     await page.waitForSelector('text=Big game', { state: 'detached' }); assert.equal(await page.locator('.sess').count(), before);
   });
+  await check('a project gets a folder, a chat and goes live', async () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lantern-'))), running = await page.locator('.sess').count();
+    // The dialog itself belongs to the system. This gives its answer.
+    await app.evaluate(({ dialog, BrowserWindow, Notification }, d) => {
+      globalThis.asked = dialog.showOpenDialog; dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] });
+      BrowserWindow.getAllWindows()[0].isFocused = () => false; Notification.prototype.show = function () { globalThis.told = `${this.title}: ${this.body}`; };
+    }, dir);
+    await page.evaluate(() => {
+      const say = speechSynthesis.speak, play = Audio.prototype.play;
+      speechSynthesis.speak = function (x) { window.spoken = x.text; return say.call(this, x); };
+      Audio.prototype.play = function () { window.spoken ??= 'sound'; return play.call(this); };
+    });
+    await menu('Projects'); await page.click('#newProject'); await page.fill('dialog [name=name]', 'Lantern Isles'); await page.fill('dialog [name=todo]', 'Draw the first island'); await page.click('dialog .btn');
+    await page.selectOption('#details [name=folder]', 'pick'); await page.waitForFunction(() => document.querySelector('#hero [data-jump]').innerText === 'Jump back in');
+    await page.click('#hero [data-jump]'); await page.waitForSelector('.ws[aria-pressed=true]:has-text("Lantern Isles")'); await page.waitForSelector('.card.on');
+    assert.equal(await page.locator('.card').count(), 1);
+    if (MAC) await shows('Claude Code');
+    await menu('Projects'); await page.click('#view [data-view=gallery]'); await page.click('.project [data-jump]'); await page.waitForSelector('.card.on');
+    assert.equal(await page.locator('.card').count(), 1, 'a second chat was opened');
+    await menu('Projects'); await page.click('#view [data-view=board]');
+    await page.dragAndDrop('[data-column=building] .project .row', '[data-column=live]');
+    await page.waitForSelector('.launching >> text=is live'); await page.waitForTimeout(1500); await page.screenshot({ path: 'screens/going-live.png' });
+    await page.waitForFunction(() => window.spoken, null, { timeout: 30000 }); console.log(await page.evaluate(() => window.spoken));
+    await until(() => app.evaluate(() => globalThis.told === 'Live: Lantern Isles'), 'no notification');
+    await page.waitForSelector('.launching', { state: 'detached' }); await page.waitForSelector('[data-column=live] .project');
+    await page.click('#view [data-view=timeline]'); await page.waitForSelector('.lane .launch');
+    await page.click('#view [data-view=gallery]'); await app.evaluate(({ dialog, BrowserWindow }) => { dialog.showOpenDialog = globalThis.asked; delete BrowserWindow.getAllWindows()[0].isFocused; });
+    await menu('Build'); await page.click('[aria-label="Change Lantern Isles"]'); await page.click('[data-delete]'); await page.click('text=End 1 and delete?');
+    await page.waitForFunction((n) => document.querySelectorAll('.sess').length === n, running);
+  });
   await check('links open outside the app', async () => {
     await app.evaluate(({ shell }) => { shell.openExternal = async (u) => { globalThis.opened = u; }; });
     await page.evaluate(() => { window.open('https://example.com/'); });

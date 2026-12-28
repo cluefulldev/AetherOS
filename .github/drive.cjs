@@ -1,6 +1,7 @@
 // Starts the app the way a person does and checks that terminals, Claude and Codex really work.
 const { spawn, execSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require(path.resolve(process.argv[2]));
@@ -86,6 +87,15 @@ const url = 'http://localhost:4747/';
       await page.click('#drop'); await page.click('#drop'); await page.waitForSelector('#canvas');
     });
     await check('page keys', async () => { await page.keyboard.press(MAC ? 'Control+8' : 'Alt+8'); await page.waitForFunction(() => location.hash === '#games'); await page.click('[data-go=usage]'); await page.waitForSelector('#chart svg'); });
+    await check('a project shows the earlier chats of its folder', async () => {
+      const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'lantern-'))), logs = path.join(os.homedir(), '.claude/projects', dir.replace(/[^a-zA-Z0-9]/g, '-')), id = '11111111-2222-4333-8444-555555555555';
+      fs.mkdirSync(logs, { recursive: true }); fs.writeFileSync(path.join(logs, `${id}.jsonl`), `${JSON.stringify({ type: 'user', message: { content: 'Why does the sunset flicker?' } })}\n`);
+      await page.evaluate((folder) => fetch('/api/item', { method: 'POST', body: JSON.stringify({ list: 'projects', item: { id: 'lantern', name: 'Lantern Isles', folder, todos: [{ text: 'Draw the first island' }] } }) }), dir);
+      await page.click('[data-go=projects]'); await page.click('[data-id=lantern] [data-open]');
+      await page.waitForSelector(`[data-resume="${id}"]:has-text("sunset")`);
+      await page.screenshot({ path: 'screens/project.png' });
+      await page.click('#drop'); await page.click('#drop'); await page.waitForSelector('[data-new]'); fs.rmSync(logs, { recursive: true });
+    });
     await check('computer readings', async () => {
       const m = await page.evaluate(async () => (await fetch('/api/machine')).json());
       console.log(m);

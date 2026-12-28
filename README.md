@@ -24,7 +24,9 @@ computer, on Mac and Windows, and you can change almost everything about it.
 - **Sources:** show rows from Notion, Google Sheets, CSV files, any web API, or the Gmail and Google Drive you connected to your Claude
   account, in widgets and brand deals. Read only.
 - **Calendar:** Apple Calendar on a Mac, or the private address of any other calendar.
-- **Tracking:** projects, ideas, goals, games (Roblox, Fortnite, VRChat and more), social accounts, brand deals and money.
+- **Projects:** a card and a page for everything you make, with the next step, notes, links, live numbers and its Claude and Codex chats.
+  See them as a gallery, a board or a timeline.
+- **Tracking:** ideas, goals, games (Roblox, Fortnite, VRChat and more), social accounts, brand deals and money.
 - **Skills:** write, sync and install skills for Claude and Codex.
 - **Memory:** Claude and Codex remember what matters to you, as plain notes that you can read, change and delete. Keep them in Obsidian and
   map how they connect with Graphify, if you like.
