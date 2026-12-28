@@ -16,6 +16,3 @@ The full text of each npm package's license is in its folder in `node_modules`, 
 
 Downloaded only when you choose the Kokoro voice: [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0) and the CMU
 Pronouncing Dictionary as converted by HeadTTS (BSD style).
-
-The paintings are in the public domain, from The Metropolitan Museum of Art: Poussin, *The Abduction of the Sabine Women*; Constable,
-*Salisbury Cathedral from the Bishop's Grounds*; Cole, *The Titan's Goblet*.

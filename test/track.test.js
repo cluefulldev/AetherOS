@@ -71,6 +71,7 @@ test('live game numbers from each source', async (t) => {
 });
 test('settings keep only sensible values', () => {
   assert.deepEqual(cleanSettings({}, DEFAULTS), DEFAULTS);
+  assert.equal(cleanSettings({ background: 'poussin' }, DEFAULTS).background, 'dusk');
   const s = cleanSettings({ blur: 999, background: '../../etc', hidden: ['games', 'nope'], voice: { rate: 1.5, input: { text: ' ' }, from: '99:00' }, evil: 1 }, DEFAULTS);
   assert.deepEqual([s.blur, s.background, s.hidden, s.voice.rate, s.voice.input.text, s.voice.from, s.evil], [60, 'dusk', ['games'], 1.5, DEFAULTS.voice.input.text, '22:00', undefined]);
 });

@@ -7,6 +7,7 @@ test('a look takes known values only and keeps the rest', () => {
   assert.deepEqual([k.a, k.b, k.size, k.font, k.ground, k.tools.mic, k.tools.evil, k.ai.model, k.ai.effort], ['#abcdef', LOOK.b, 22, 'system', 'colors', false, undefined, '', 'high']);
   assert.deepEqual(k.prompts, [{ name: 'Hi', text: 'Hi', send: true }]);
   assert.deepEqual(cleanLook({}, k), k);
+  assert.equal(cleanLook({ ground: 'cole' }, { ...LOOK, ground: 'mist' }).ground, 'colors');
 });
 test('an answer in words becomes a look, or says so', () => {
   assert.equal(readLook('Here: {"style":"cards"} done', LOOK).style, 'cards');

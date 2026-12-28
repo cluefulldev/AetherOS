@@ -16,7 +16,7 @@ let asked = null;
 export const codexModels = () => asked ??= api('models').then((list) => { MODELS.codex.push(...list); }, () => {});
 const EFFORT = [['', 'Normal'], ['low', 'Low, quick'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Very high'], ['max', 'Most, slow']];
 const picture = (name) => name.endsWith('.jpg') ? `backgrounds/${name}` : `art/${name}.jpg`;
-const ART = ['dusk', 'aurora', 'dunes', 'mist', 'ocean', 'graphite', 'constable', 'cole', 'poussin'];
+const ART = ['dusk', 'aurora', 'dunes', 'mist', 'ocean', 'graphite'];
 
 // ---------- a look on a card ----------
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));

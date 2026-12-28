@@ -72,8 +72,3 @@ tabs, Shift+Enter starts a new line.
     `uv tool uninstall graphifyy` does that.
 - **Prices:** `prices.json` holds the price per million tokens. To add a Codex model or change a price, put the rows you
   want in `~/.personal-os/prices.json`. They win over the built-in ones and survive updates.
-
-## Paintings
-
-From The Metropolitan Museum of Art: Poussin, *The Abduction of the Sabine Women*; Constable, *Salisbury Cathedral
-from the Bishop's Grounds*; Cole, *The Titan's Goblet*. All three are in the public domain.

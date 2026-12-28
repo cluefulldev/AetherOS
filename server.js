@@ -423,7 +423,7 @@ const LISTENER = process.env.AETHER_DICTATE ?? path.join(ROOT, 'mac/dictate');
 const hear = dictation(fs.existsSync(LISTENER) && !isDir(LISTENER) ? LISTENER : null);
 const talk = voices(DATA, () => data.settings);
 // ---------- the look of Aether tabs ----------
-data.looks = { kind: data.looks?.kind, base: cleanLook(data.looks?.base ?? {}), saved: data.looks?.saved ?? [] };
+data.looks = { kind: data.looks?.kind, base: cleanLook(data.looks?.base ?? {}), saved: (data.looks?.saved ?? []).map((x) => ({ ...x, look: cleanLook(x.look) })) };
 const chatOf = (id) => { const s = sessions.get(id); need(s?.chat, 'That chat is not open any more.'); return s; };
 const dress = (s, look) => {
   const same = JSON.stringify(look.ai) === JSON.stringify(s.look.ai);

@@ -261,7 +261,7 @@ export function jotIdea() {
 }
 
 // ---------- look ----------
-const BACKGROUNDS = { ...(window.desktop && { glass: 'My desktop' }), dusk: 'Dusk', dunes: 'Dunes', mist: 'Mist', aurora: 'Aurora', ocean: 'Ocean', graphite: 'Graphite', poussin: 'Poussin', constable: 'Constable', cole: 'Cole' };
+const BACKGROUNDS = { ...(window.desktop && { glass: 'My desktop' }), dusk: 'Dusk', dunes: 'Dunes', mist: 'Mist', aurora: 'Aurora', ocean: 'Ocean', graphite: 'Graphite' };
 const picture = (name) => name.endsWith('.jpg') ? `backgrounds/${name}` : `art/${name}.jpg`;
 // S can be replaced while this waits, so it is looked up again afterwards.
 export const set = async (change) => { const saved = await api('settings', change); S.settings = saved; };
