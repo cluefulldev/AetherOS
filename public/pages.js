@@ -7,21 +7,21 @@ import { memorySwitches } from './memory.js';
 import { tour } from './tour.js';
 import { $, S, api, compact, desktop, esc, exact, go, guard, held, launch, refresh, reveal, select, setTab, short, store, sure, toast, drawNav } from './app.js';
 
-let T; // everything tracked, as the server last sent it
-const uid = () => crypto.randomUUID();
-const save = async (list, item) => { T = await api('item', { list, item }); };
-const remove = async (list, id) => { T = await api('remove', { list, id }); };
-const fields = (form) => Object.fromEntries(new FormData(form));
-const options = (list, now) => Object.entries(list).map(([k, v]) => `<option value="${esc(k)}" ${k === now ? 'selected' : ''}>${esc(v)}</option>`).join('');
-const latest = (x) => x.history?.at(-1) ?? {};
+export let T; // everything tracked, as the server last sent it
+export const uid = () => crypto.randomUUID();
+export const save = async (list, item) => { T = await api('item', { list, item }); };
+export const remove = async (list, id) => { T = await api('remove', { list, id }); };
+export const fields = (form) => Object.fromEntries(new FormData(form));
+export const options = (list, now) => Object.entries(list).map(([k, v]) => `<option value="${esc(k)}" ${k === now ? 'selected' : ''}>${esc(v)}</option>`).join('');
+export const latest = (x) => x.history?.at(-1) ?? {};
 const signed = (n) => `${n >= 0 ? '+' : '−'}${compact(Math.abs(n))}`;
-const day = (d) => new Date(`${d}T12:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+export const day = (d) => new Date(`${d}T12:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const tile = (label, value, note = '', to = '') => `<${to ? `button data-to="${to}"` : 'div'} class="panel tile"><span class="dim">${label}</span><b>${value}</b><span class="dim">${note}</span></${to ? 'button' : 'div'}>`;
-const PLATFORMS = { youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok', x: 'X', twitch: 'Twitch', other: 'Other' };
+export const PLATFORMS = { youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok', x: 'X', twitch: 'Twitch', other: 'Other' };
 const shown = (tab) => !S.settings.hidden.includes(tab);
 
 // Loads, draws, and keeps the page fresh once a minute unless something is being typed or chosen in it.
-async function live(el, draw) {
+export async function live(el, draw) {
   T = await api('track');
   if (!el.isConnected) return;
   draw();
@@ -41,9 +41,9 @@ function spark(history, k, label) {
     ${h.map((x, i) => `<rect x="${(i - .5) * step}" width="${step}" height="48" fill="transparent"><title>${day(x.day)}: ${x[k].toLocaleString()}</title></rect>`).join('')}</svg>
     <div class="row dim small"><span>${day(h[0].day)}</span><span class="push">${label}</span><span class="push">${day(h.at(-1).day)}</span></div>`;
 }
-const earned = (id) => T.all.sources[id] ?? 0;
-const earn = (id) => `<form class="row" data-earn="${id}"><input name="amount" type="number" min="0.01" step="any" required placeholder="Money made ($)" aria-label="Money made in dollars"><button class="btn">Add</button></form>`;
-const addEarned = async (form) => { await save('money', { id: uid(), kind: 'in', day: T.today, amount: form.amount.value, source: form.dataset.earn }); toast('Added to today. The Money section has the full list.'); };
+export const earned = (id) => T.all.sources[id] ?? 0;
+export const earn = (id) => `<form class="row" data-earn="${id}"><input name="amount" type="number" min="0.01" step="any" required placeholder="Money made ($)" aria-label="Money made in dollars"><button class="btn">Add</button></form>`;
+export const addEarned = async (form) => { await save('money', { id: uid(), kind: 'in', day: T.today, amount: form.amount.value, source: form.dataset.earn }); toast('Added to today. The Money section has the full list.'); };
 const goTo = (e) => { const b = e.target.closest('[data-to]'); if (b) go(b.dataset.to); return !!b; };
 
 // ---------- Today ----------
@@ -61,7 +61,7 @@ export function todayPage(el) {
     drawNow();
     ahead();
     if ($('#agenda')) agenda($('#agenda')).catch(() => {});
-    $('#recent').innerHTML = T.recent.filter((r) => r.type !== 'input').slice(0, 6).map((r) => `<div class="row line"><span class="clip">${r.type === 'goal' ? `Goal reached: ${esc(r.name)}` : `${esc(r.agent)} in ${esc(r.name)}`}</span><span class="dim push">${new Date(r.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span></div>`).join('') || '<p class="dim">Finished Claude and Codex work shows up here.</p>';
+    $('#recent').innerHTML = T.recent.filter((r) => r.type !== 'input').slice(0, 6).map((r) => `<div class="row line"><span class="clip">${r.type === 'goal' ? `Goal reached: ${esc(r.name)}` : r.type === 'live' ? `${esc(r.name)} went live` : `${esc(r.agent)} in ${esc(r.name)}`}</span><span class="dim push">${new Date(r.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span></div>`).join('') || '<p class="dim">Finished Claude and Codex work shows up here.</p>';
     const v = T.values;
     $('#tiles').innerHTML = [
       shown('socials') && tile('Views', compact(v.views), `${signed(T.week.views)} this week`, 'socials'), shown('socials') && tile('Followers', compact(v.followers), `${signed(T.week.followers)} this week`, 'socials'),
@@ -201,68 +201,20 @@ export function moneyPage(el) {
   return live(el.firstChild, draw);
 }
 
-// ---------- Projects and ideas ----------
-const STATES = { idea: 'Idea', building: 'Building', live: 'Live', paused: 'Paused' };
-export function projectsPage(el) {
-  const folders = Object.fromEntries([['', 'No folder yet'], [S.home, 'Home'], ...S.workspaces.filter((w) => w.folder).map((w) => [w.folder, w.name]), ...(desktop ? [['pick', 'Choose a folder…']] : [])]);
-  el.innerHTML = `<div class="page"><h1>Projects</h1><div class="panel" style="margin:16px 0 12px"><h2>Idea inbox</h2><form id="idea" class="row"><input name="text" required maxlength="5000" autocomplete="off" placeholder="An idea for an app, a video or a game" aria-label="Idea" style="flex:1"><button class="btn">Save</button></form><div id="ideas"></div></div>
-    <form id="add" class="wrap panel"><input name="name" required maxlength="200" placeholder="Project name" aria-label="Project name" style="flex:1 1 160px"><input name="url" maxlength="500" placeholder="Web address, if it has one" aria-label="Web address" style="flex:1 1 180px"><select name="folder" aria-label="Folder">${options(folders)}</select><button class="btn">Add project</button></form><div class="cols" id="cards"></div></div>`;
-  let up = {};
-  const project = (id) => T.projects.find((p) => p.id === id);
-  const draw = () => {
-    $('#ideas').innerHTML = T.ideas.toReversed().map((i) => `<div class="row line" data-id="${i.id}"><span style="flex:1">${esc(i.text)}</span><span class="dim small">${day(i.day)}</span><button class="btn" data-claude ${S.tools.claude ? '' : 'disabled title="Claude Code is not installed"'}>Start Claude</button><button class="btn" data-project>Make it a project</button><button data-drop aria-label="Remove idea">✕</button></div>`).join('') || `<p class="dim">Save ideas here the moment you have them.${desktop ? ' ⌘I works on every page.' : ''}</p>`;
-    $('#cards').innerHTML = T.projects.map((p) => `<section class="panel stack" data-id="${p.id}"><div class="row"><b class="clip">${esc(p.name)}</b><select data-state class="push" aria-label="State of ${esc(p.name)}">${options(STATES, p.status)}</select><button data-drop aria-label="Remove ${esc(p.name)}">✕</button></div>
-      ${p.url ? `<div class="row small"><i class="dot ${p.id in up ? up[p.id] ? 'up' : 'down' : ''}"></i><span class="dim">${p.id in up ? up[p.id] ? 'Online' : 'Not answering' : 'Checking'}</span><a class="clip push" target="_blank" rel="noopener" href="${esc(p.url)}">${esc(p.url.replace(/^https?:\/\/|\/$/g, ''))}</a></div>` : ''}
-      <div>${p.todos.map((t, i) => `<div class="row"><label class="row" style="flex:1"><input type="checkbox" data-todo="${i}" ${t.done ? 'checked' : ''}><span class="${t.done ? 'dim done' : ''}">${esc(t.text)}</span></label><button data-untodo="${i}" aria-label="Remove ${esc(t.text)}">✕</button></div>`).join('')}</div>
-      <form class="row"><input name="todo" required maxlength="500" autocomplete="off" placeholder="What is left to do?" aria-label="New step for ${esc(p.name)}" style="flex:1"><button class="btn">Add</button></form>
-      ${p.folder ? `<div class="row"><button class="btn" data-open="claude" ${S.tools.claude ? '' : 'disabled'}>Claude</button><button class="btn" data-open="codex" ${S.tools.codex ? '' : 'disabled'}>Codex</button><button class="btn" data-open="shell">Shell</button><span class="dim small clip push">${esc(short(p.folder))}</span></div>` : ''}</section>`).join('') || '<p class="dim">Add each app, game or site you are building.</p>';
-  };
-  const check = async () => { up = await api('live'); if (el.firstChild?.isConnected && $('#cards') && !$('#cards').contains(document.activeElement)) draw(); };
-  $('#idea').onsubmit = guard(async (e) => { e.preventDefault(); await save('ideas', { id: uid(), ...fields(e.target) }); e.target.reset(); draw(); });
-  $('#add').onsubmit = guard(async (e) => { e.preventDefault(); await save('projects', { id: uid(), ...fields(e.target) }); e.target.reset(); draw(); check(); });
-  $('#add').folder.onchange = guard(async (e) => {
-    if (e.target.value !== 'pick') return;
-    const p = await desktop.pickFolder();
-    if (p) e.target.add(new Option(short(p), p), 0);
-    e.target.value = p ?? '';
-  });
-  $('#ideas').onclick = guard(async (e) => {
-    const b = e.target.closest('button'), idea = T.ideas.find((i) => i.id === b?.closest('[data-id]').dataset.id);
-    if (!b) return;
-    if (b.dataset.claude !== undefined) await launch({ kind: 'claude', prompt: idea.text });
-    if (b.dataset.project !== undefined) { await save('projects', { id: uid(), name: idea.text.slice(0, 80), status: 'idea', todos: idea.text.length > 80 ? [{ text: idea.text.slice(0, 500) }] : [] }); await remove('ideas', idea.id); draw(); }
-    if (b.dataset.drop !== undefined) sure(b, 'Remove?', guard(async () => { await remove('ideas', idea.id); draw(); }));
-  });
-  $('#cards').onsubmit = guard(async (e) => { e.preventDefault(); const p = project(e.target.closest('[data-id]').dataset.id); await save('projects', { ...p, todos: [...p.todos, { text: e.target.todo.value }] }); draw(); $(`[data-id="${p.id}"] [name=todo]`).focus(); });
-  $('#cards').onchange = guard(async (e) => {
-    const p = project(e.target.closest('[data-id]').dataset.id), n = e.target.dataset.todo;
-    if (n === undefined && e.target.dataset.state === undefined) return; // Enter in the text box also counts as a change
-    if (n !== undefined) await save('projects', { ...p, todos: p.todos.map((t, i) => i === Number(n) ? { ...t, done: e.target.checked } : t) });
-    if (e.target.dataset.state !== undefined) await save('projects', { ...p, status: e.target.value });
-    draw();
-  });
-  $('#cards').onclick = guard(async (e) => {
-    const b = e.target.closest('button'), p = project(b?.closest('[data-id]')?.dataset.id);
-    if (!p) return;
-    if (b.dataset.open) await launch({ kind: b.dataset.open, cwd: p.folder });
-    if (b.dataset.untodo !== undefined) { await save('projects', { ...p, todos: p.todos.filter((_, i) => i !== Number(b.dataset.untodo)) }); draw(); }
-    if (b.dataset.drop !== undefined) sure(b, 'Remove?', guard(async () => { await remove('projects', p.id); draw(); }));
-  });
-  return live(el.firstChild, draw).then(() => { if (T.projects.some((p) => p.url)) check().catch(() => {}); });
-}
+// ---------- Ideas ----------
 export function jotIdea() {
   const d = document.createElement('dialog');
   d.innerHTML = '<form method="dialog" class="stack"><h2>New idea</h2><textarea name="text" rows="4" maxlength="5000" aria-label="Idea" placeholder="What did you think of?"></textarea><div class="row"><button class="push" value="no" formnovalidate>Cancel</button><button class="btn" value="yes">Save</button></div></form>';
   document.body.append(d);
   const f = $('form', d);
   f.text.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); d.close('yes'); } };
-  d.onclose = guard(async () => { const text = f.text.value.trim(); d.remove(); if (d.returnValue === 'yes' && text) { await save('ideas', { id: uid(), text }); toast('Saved in your idea inbox.'); if (['today', 'projects'].includes(location.hash.slice(1))) go(location.hash.slice(1)); } });
+  d.onclose = guard(async () => { const text = f.text.value.trim(); d.remove(); if (d.returnValue === 'yes' && text) { await save('ideas', { id: uid(), text }); toast('Saved in your idea inbox.'); if (['today', 'projects'].includes(location.hash.slice(1)) && !$('#project')) go(location.hash.slice(1)); } });
   d.showModal();
 }
 
 // ---------- look ----------
-const BACKGROUNDS = { ...(window.desktop && { glass: 'My desktop' }), dusk: 'Dusk', dunes: 'Dunes', mist: 'Mist', aurora: 'Aurora', ocean: 'Ocean', graphite: 'Graphite' };
-const picture = (name) => name.endsWith('.jpg') ? `backgrounds/${name}` : `art/${name}.jpg`;
+export const BACKGROUNDS = { ...(window.desktop && { glass: 'My desktop' }), dusk: 'Dusk', dunes: 'Dunes', mist: 'Mist', aurora: 'Aurora', ocean: 'Ocean', graphite: 'Graphite' };
+export const picture = (name) => name.endsWith('.jpg') ? `backgrounds/${name}` : `art/${name}.jpg`;
 // S can be replaced while this waits, so it is looked up again afterwards.
 export const set = async (change) => { const saved = await api('settings', change); S.settings = saved; };
 let art = { name: '', image: null };
@@ -288,17 +240,21 @@ export async function look() {
   const edge = filters ? px * 2 : 0; // drawn past the edges, where a blur would fade out
   g.drawImage(image, -edge, -edge, w + 2 * edge, h + 2 * edge);
 }
-async function addPhoto(file) {
+export async function sendPhoto(file, where = 'picture') {
   let body = file;
   try {
     const b = await createImageBitmap(file), k = Math.min(1, 3840 / Math.max(b.width, b.height)), c = new OffscreenCanvas(Math.round(b.width * k), Math.round(b.height * k));
     c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
     body = await c.convertToBlob({ type: 'image/jpeg', quality: .92 });
   } catch { /* a format this page cannot read, such as HEIC: the server tries */ }
-  const r = await fetch('/api/picture', { method: 'POST', body }), x = await r.json();
+  const r = await fetch(`/api/${where}`, { method: 'POST', body }), x = await r.json();
   if (!r.ok) throw new Error(x.error);
-  S.pictures.push(x.name);
-  await set({ background: x.name });
+  return x.name;
+}
+async function addPhoto(file) {
+  const name = await sendPhoto(file);
+  S.pictures.push(name);
+  await set({ background: name });
   await look();
 }
 const gallery = () => `${Object.entries(BACKGROUNDS).map(([k, v]) => `<button data-bg="${k}" aria-pressed="${S.settings.background === k}" ${k === 'glass' ? '' : `style="background-image:url(${picture(k)})"`}><span>${v}</span></button>`).join('')}${S.pictures.map((p) => `<div class="mine"><button data-bg="${p}" aria-label="Your photo" aria-pressed="${S.settings.background === p}" style="background-image:url(${picture(p)})"></button><button data-unbg="${p}" aria-label="Remove photo">✕</button></div>`).join('')}<label class="add" tabindex="0"><input type="file" accept="image/*,.heic" hidden>Add your photo</label>`;
@@ -318,7 +274,7 @@ function galleryWorks(box) {
 }
 
 // ---------- voice ----------
-const EXAMPLE = { finished: { agent: 'Claude', name: 'my website' }, input: { agent: 'Claude', name: 'my website' }, goal: { name: '10,000 followers' }, event: { name: 'Team call', minutes: '10' } };
+const EXAMPLE = { finished: { agent: 'Claude', name: 'my website' }, input: { agent: 'Claude', name: 'my website' }, goal: { name: '10,000 followers' }, event: { name: 'Team call', minutes: '10' }, live: { name: 'My website' } };
 // Only voices on this computer. Chrome's online voices would send the text to Google.
 const voices = () => speechSynthesis.getVoices().filter((v) => v.localService);
 const natural = () => S.settings.voice.engine !== 'computer';
@@ -411,7 +367,7 @@ function permissions(box, own = !S.settings.permissions) {
 }
 
 // ---------- Customize ----------
-const SAYS = { finished: ['When work is finished', 'You can use {agent} and {name}.'], input: ['When it needs you', 'You can use {agent} and {name}.'], goal: ['When you reach a goal', 'You can use {name}.'], event: ['Before an event starts', 'You can use {name} and {minutes}.'] };
+const SAYS = { finished: ['When work is finished', 'You can use {agent} and {name}.'], input: ['When it needs you', 'You can use {agent} and {name}.'], goal: ['When you reach a goal', 'You can use {name}.'], event: ['Before an event starts', 'You can use {name} and {minutes}.'], live: ['When a project goes live', 'You can use {name}.'] };
 const voicePicker = () => `<select data-v="voice" aria-label="Voice"><option value="">Automatic</option>${voices().map((x) => `<option ${x.name === S.settings.voice.voice ? 'selected' : ''} value="${esc(x.name)}">${esc(x.name)} (${esc(x.lang)})</option>`).join('')}</select>`;
 const KOKORO = { af_heart: 'Heart', af_bella: 'Bella', af_nicole: 'Nicole (whispers)', af_aoede: 'Aoede', af_kore: 'Kore', af_sarah: 'Sarah', am_michael: 'Michael', am_fenrir: 'Fenrir', am_puck: 'Puck', bf_emma: 'Emma', bf_isabella: 'Isabella', bm_george: 'George', bm_fable: 'Fable' };
 const FROM = { a: 'American', b: 'British' };
@@ -480,7 +436,7 @@ export function settingsPage(el) {
       <select data-v="when" aria-label="When to speak">${options({ always: 'Always', away: 'Only when I am in another app' }, v.when)}</select></div>
       ${Object.entries(SAYS).map(([k, [label, help]]) => `<div class="says"><label><input type="checkbox" data-say="${k}" ${v[k].on ? 'checked' : ''}> ${label}</label><input data-text="${k}" maxlength="300" value="${esc(v[k].text)}" aria-label="${label}: what to say" title="${help}"><button class="btn" data-test="${k}">Test</button></div>`).join('')}
       <div class="wrap line"><label><input type="checkbox" data-v="quiet" ${v.quiet ? 'checked' : ''}> Quiet from</label><input type="time" data-v="from" value="${v.from}" aria-label="Quiet from"><span>to</span><input type="time" data-v="to" value="${v.to}" aria-label="Quiet until"></div>
-      <p class="dim small">{agent} becomes Claude or Codex, and {name} becomes the workspace, the goal or the event. This works for Claude and Codex opened from this app.</p>
+      <p class="dim small">{agent} becomes Claude or Codex, and {name} becomes the workspace, the goal, the event or the project. This works for Claude and Codex opened from this app.</p>
       ${desktop ? `<label class="line"><input type="checkbox" id="notify" ${s.notify ? 'checked' : ''}> Also show a Mac notification when I am in another app</label>` : ''}</section>
     <section class="panel"><h2>Connections</h2><div id="connections"><p class="dim">Checking…</p></div></section>
     <section class="panel"><h2>Permissions</h2><p>What Claude and Codex may do on their own when you open them here.</p><div id="permissions"></div><p class="dim small">Aether tabs follow a change from the next message on. Terminals that are open keep what they started with.</p></section>

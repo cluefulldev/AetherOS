@@ -75,6 +75,21 @@ test('settings keep only sensible values', () => {
   const s = cleanSettings({ blur: 999, background: '../../etc', hidden: ['games', 'nope'], voice: { rate: 1.5, input: { text: ' ' }, from: '99:00' }, evil: 1 }, DEFAULTS);
   assert.deepEqual([s.blur, s.background, s.hidden, s.voice.rate, s.voice.input.text, s.voice.from, s.evil], [60, 'dusk', ['games'], 1.5, DEFAULTS.voice.input.text, '22:00', undefined]);
 });
+test('projects: old ones keep working, and a save changes only what it sends', () => {
+  const old = { id: '1', name: 'Site', folder: '/w', url: '', status: 'building', todos: [{ text: 'a', done: true }] };
+  const noted = cleanItem('projects', { id: '1', notes: 'Hi\n' }, old);
+  assert.deepEqual([noted.name, noted.folder, noted.todos, noted.notes, noted.start], ['Site', '/w', old.todos, 'Hi\n', '']);
+  const day = cleanItem('projects', { id: '2', name: 'New' }).start;
+  assert.match(day, /^\d{4}-\d\d-\d\d$/);
+  const live = cleanItem('projects', { id: '1', status: 'live' }, noted);
+  assert.equal(live.launched, day);
+  assert.equal(cleanItem('projects', { id: '1', status: 'live' }, { ...live, launched: '2026-01-02' }).launched, '2026-01-02');
+  assert.equal(cleanItem('projects', { id: '1', status: 'building' }, live).launched, '');
+  const odd = cleanItem('projects', { id: '1', color: 'red;}', cover: '../x.jpg', links: [{ name: 'A', url: 'a.test' }, { name: 'none' }], linked: ['g', 'g'] }, old);
+  assert.deepEqual([odd.color, odd.cover, odd.links, odd.linked], ['', '', [{ name: 'A', url: 'https://a.test' }], ['g']]);
+  assert.throws(() => cleanItem('projects', { id: '1', links: [{ url: 'javascript:alert(1)' }] }, old));
+  assert.throws(() => cleanItem('projects', { id: '1', due: '2026-02-31' }, old), /date/);
+});
 test('a tab can be renamed and gets its normal name back', () => {
   const s = cleanSettings({ names: { games: '  My games ', nope: 'x', money: 5 } }, DEFAULTS);
   assert.deepEqual(s.names, { games: 'My games' });

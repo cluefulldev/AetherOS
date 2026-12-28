@@ -5,11 +5,12 @@ import { plus, myTabPage } from './aether.js';
 import { calendarPage } from './calendar.js';
 import { chatView } from './chat.js';
 import { memoryPage } from './memory.js';
+import { projectsPage } from './projects.js';
 import { drawGroups, skillsPage } from './skills.js';
 import { tour } from './tour.js';
 import { day as dueDay, outreach, pageLink, sourcesBox } from './sources.js';
 import { closeStyler, styler, styling, wear } from './looks.js';
-import { drawNow, gamesPage, jotIdea, listen, look, moneyPage, projectsPage, set, settingsPage, setup, socialsPage, todayPage } from './pages.js';
+import { drawNow, gamesPage, jotIdea, listen, look, moneyPage, set, settingsPage, setup, socialsPage, todayPage } from './pages.js';
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -373,8 +374,8 @@ export async function refresh(all = true) {
 }
 
 // ---------- Build ----------
-async function addFolder(folder) {
-  const { id } = await api('workspaces', { folder });
+export async function addFolder(folder, name) {
+  const { id } = await api('workspaces', { folder, name });
   await refresh();
   enter(id);
 }

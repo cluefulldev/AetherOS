@@ -71,7 +71,7 @@ const sessions = async () => (await fetch(`${URL_}api/sessions`)).json();
 // Tells the person when Claude or Codex stops while they are in another app.
 function notify(a) {
   if (!a.notify || win.isFocused()) return;
-  const note = new Notification(a.type === 'goal' ? { title: 'Goal reached', body: a.name } : a.type === 'event' ? { title: a.name, body: `Starts in ${a.minutes} minutes` } : { title: `${a.agent} ${a.type === 'input' ? 'needs you' : 'is finished'}`, body: a.name });
+  const note = new Notification(a.type === 'goal' ? { title: 'Goal reached', body: a.name } : a.type === 'live' ? { title: 'Live', body: a.name } : a.type === 'event' ? { title: a.name, body: `Starts in ${a.minutes} minutes` } : { title: `${a.agent} ${a.type === 'input' ? 'needs you' : 'is finished'}`, body: a.name });
   note.on('click', () => { show(); if (a.session) send({ show: a.session }); });
   note.show();
 }
