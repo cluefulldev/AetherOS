@@ -25,7 +25,7 @@ const url = 'http://localhost:4747/';
     const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
     page.setDefaultTimeout(15000);
     page.on('pageerror', (e) => failures.push(`page error: ${e}`));
-    await page.goto(url);
+    await page.goto(fs.readFileSync('screens/app.log', 'utf8').match(/http:\S+ticket=\w+/)[0]);
     await page.waitForSelector('dialog.setup');
     await page.click('#skip');
     await page.click('.tour [data-do=end]');
@@ -87,7 +87,7 @@ const url = 'http://localhost:4747/';
     });
     await check('page keys', async () => { await page.keyboard.press(MAC ? 'Control+8' : 'Alt+8'); await page.waitForFunction(() => location.hash === '#games'); await page.click('[data-go=usage]'); await page.waitForSelector('#chart svg'); });
     await check('computer readings', async () => {
-      const m = await (await fetch(`${url}api/machine`)).json();
+      const m = await page.evaluate(async () => (await fetch('/api/machine')).json());
       console.log(m);
       for (const k of ['cpu', 'memory', 'disk']) assert.ok(m[k] >= 0 && m[k] <= 1, k);
       await page.click('[data-go=computers]');

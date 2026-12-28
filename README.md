@@ -76,6 +76,8 @@ Your data is in a folder of its own, `~/.personal-os`, so it stays. There are no
 - Keys you add are saved in that folder as plain text that only your user account can read. Each one goes only to its own service.
 - Aether goes online for what you connect, such as a game, a channel, a calendar or a source, and for downloads you ask for.
   Claude, Codex and the programs in your terminals go online on their own terms.
+- Only windows that Aether opens itself have access to it. To use another browser, start Aether again while it runs: the starter
+  window shows a link that works once. Other accounts on the same computer cannot get in.
 
 ## About signing in to Claude and Codex
 

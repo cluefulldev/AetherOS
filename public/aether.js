@@ -77,7 +77,7 @@ function input(b, v) {
 
 export async function deleteTab(id) {
   await api('tab/remove', { id });
-  for (const k of ['tab', 'ask']) localStorage.removeItem(`${k}-${id}`);
+  for (const k of ['tab', 'late', 'ask']) localStorage.removeItem(`${k}-${id}`);
   await refresh();
 }
 
@@ -88,7 +88,9 @@ export async function myTabPage(el, id, start = false) {
   let t = await api(`tab?id=${encodeURIComponent(id)}`), timers = [], ask = store.get(`ask-${id}`, ''), editing = start || (!!t.spec && !t.spec.blocks.length && !id.startsWith('page-')), spec = t.spec, editor = null;
   if (!el.isConnected) return;
   const page = id.startsWith('page-') ? el.firstChild : null, parts = page && partsOf(page);
-  const v = { inputs: store.get(`tab-${id}`, {}), results: {}, chats: {}, running: new Set(), at: (p) => pick({ ...v.inputs, ...Object.fromEntries(all(spec.blocks).filter((b) => b.type === 'data').map((b) => [b.id, b.rows])), ...v.results }, p), text: (s) => String(s).replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, p) => plain(v.at(p))) };
+  // What is typed here is kept by the server. "late" is what it has not confirmed yet, and "tab" is where older versions kept everything.
+  const unsent = { ...Object.fromEntries(Object.entries(store.get(`tab-${id}`, {})).filter(([k]) => !(k in t.typed))), ...store.get(`late-${id}`, {}) };
+  const v = { inputs: { ...t.typed, ...structuredClone(unsent) }, results: {}, chats: {}, running: new Set(), at: (p) => pick({ ...v.inputs, ...Object.fromEntries(all(spec.blocks).filter((b) => b.type === 'data').map((b) => [b.id, b.rows])), ...v.results }, p), text: (s) => String(s).replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, p) => plain(v.at(p))) };
   const alive = () => el.isConnected && $('.mytab', el)?.dataset.id === id;
   v.outer = new Map(); // element on the grid -> its block
   const on = (a) => a.ask !== undefined || a.own || t.services.find((s) => s.id === a.api)?.on;
@@ -167,7 +169,7 @@ export async function myTabPage(el, id, start = false) {
       v.places.set(d, b);
       if (b.type === 'button') {
         d.innerHTML = `<button class="btn">${esc(b.label)}</button>`;
-        const press = guard(async () => { const r = await run(b.run); if (r && b.into) { v.inputs[b.into] = plain(r[b.run]); const f = el.querySelector(`[data-in="${b.into}"]`); if (f) f.value = v.inputs[b.into]; keep(); } });
+        const press = guard(async () => { const r = await run(b.run); if (r && b.into) { v.inputs[b.into] = plain(r[b.run]); const f = el.querySelector(`[data-in="${b.into}"]`); if (f) f.value = v.inputs[b.into]; keep(b.into); } });
         d.firstChild.onclick = () => b.confirm ? sure(d.firstChild, 'Are you sure?', press) : press();
       }
       if (b.type === 'input') { v.inputs[b.id] = b.kind === 'toggle' ? v.inputs[b.id] ?? b.value === true : v.inputs[b.id] ?? b.value ?? (b.kind === 'slider' ? b.min ?? 0 : ''); if (b.kind !== 'select') d.innerHTML = input(b, v); }
@@ -186,11 +188,26 @@ export async function myTabPage(el, id, start = false) {
       }
     }
   };
-  const keep = () => store.set(`tab-${id}`, Object.fromEntries(all(spec.blocks).filter((b) => (b.type === 'input' && b.kind !== 'file') || ['note', 'checklist'].includes(b.type)).map((b) => [b.id, v.inputs[b.id]])));
+  let sending = false;
+  const keep = guard(async (name) => {
+    if (name) unsent[name] = structuredClone(v.inputs[name]);
+    store.set(`late-${id}`, unsent);
+    if (sending) return;
+    sending = true;
+    try {
+      while (Object.keys(unsent).length) {
+        const typed = { ...unsent };
+        await api('tab/typed', { id, typed });
+        for (const k of Object.keys(typed)) if (unsent[k] === typed[k]) delete unsent[k]; // the rest changed meanwhile
+        store.set(`late-${id}`, unsent);
+      }
+    } finally { sending = false; }
+  });
+  if (Object.keys(unsent).length) keep();
   const drawList = (d, b) => {
     const items = Array.isArray(v.inputs[b.id]) ? v.inputs[b.id] : v.inputs[b.id] = [];
     d.innerHTML = `${items.map((x, i) => `<div class="row"><label class="check ${x.done ? 'done' : ''}"><input type="checkbox" data-tick="${i}" ${x.done ? 'checked' : ''}> ${esc(x.text)}</label><button class="push dim" data-untick="${i}" aria-label="Remove ${esc(x.text)}">✕</button></div>`).join('')}<form class="row"><input name="item" maxlength="300" autocomplete="off" placeholder="Add something" aria-label="Add something" style="flex:1;min-width:0"><button class="btn">Add</button></form>`;
-    const changed = () => { keep(); drawList(d, b); };
+    const changed = () => { keep(b.id); drawList(d, b); };
     d.onchange = (e) => { const i = e.target.dataset.tick; if (i !== undefined) { items[i].done = e.target.checked; changed(); } };
     d.onclick = (e) => { const i = e.target.dataset.untick; if (i !== undefined) { items.splice(i, 1); changed(); } };
     $('form', d).onsubmit = (e) => { e.preventDefault(); e.stopPropagation(); const text = e.target.item.value.trim(); if (!text) return; items.push({ text, done: false }); changed(); $('[name=item]', d).focus(); };
@@ -338,12 +355,12 @@ export async function myTabPage(el, id, start = false) {
   };
   el.oninput = (e) => {
     if (e.target.name === 'text' && e.target.form.id === 'change') { ask = e.target.value; store.set(`ask-${id}`, ask); return; }
-    if (e.target.dataset.note) { v.inputs[e.target.dataset.note] = e.target.value; keep(); return; }
+    if (e.target.dataset.note) { v.inputs[e.target.dataset.note] = e.target.value; keep(e.target.dataset.note); return; }
     const b = spec && inputs().find((x) => x.id === e.target.dataset.in);
     if (!b || b.kind === 'file') return;
     v.inputs[b.id] = b.kind === 'toggle' ? e.target.checked : ['number', 'slider'].includes(b.kind) && e.target.value !== '' ? Number(e.target.value) : e.target.value;
     if (b.kind === 'slider') e.target.nextElementSibling.textContent = e.target.value;
-    keep();
+    keep(b.id);
   };
   el.onchange = guard(async (e) => {
     if (e.target.id === 'tabName') { spec.name = e.target.value.trim() || spec.name; e.target.value = spec.name; await save(); return; }

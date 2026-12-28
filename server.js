@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { execFile, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -23,7 +23,7 @@ import { calendar } from './lib/calendar.js';
 import { pastChats } from './lib/chats.js';
 import { voices } from './lib/voices.js';
 import { askClaude, codexWindows } from './lib/limits.js';
-import { codexLimits, records, summarise } from './lib/usage.js';
+import { codexLimits, keepCosts, records, summarise } from './lib/usage.js';
 import { OWN, ownData } from './lib/own.js';
 import { Bad, DEFAULTS, LISTS, claudeEvent, cleanItem, cleanSettings, codexEvents, need, overview, pull, reachedGoals, today } from './lib/track.js';
 
@@ -47,7 +47,7 @@ const pty = require('node-pty');
 fs.mkdirSync(DATA, { recursive: true, mode: 0o700 });
 const dataFile = path.join(DATA, 'data.json');
 // A damaged file stops the app here rather than being replaced by an empty one.
-const data = { workspaces: [], deals: [], ...Object.fromEntries(LISTS.map((l) => [l, []])), ...(fs.existsSync(dataFile) ? JSON.parse(fs.readFileSync(dataFile, 'utf8')) : {}) };
+const data = { workspaces: [], ...Object.fromEntries(LISTS.map((l) => [l, []])), ...(fs.existsSync(dataFile) ? JSON.parse(fs.readFileSync(dataFile, 'utf8')) : {}) };
 data.settings = cleanSettings(data.settings ?? {}, DEFAULTS);
 const PICTURES = path.join(DATA, 'backgrounds'); // the person's own photos
 fs.mkdirSync(PICTURES, { recursive: true });
@@ -310,9 +310,15 @@ async function connectorClaude() {
 const book = sources({ data, dir: path.join(DATA, 'sources'), port: PORT, save, changed: () => tracked(true), where: (id) => mine.uses(id), claude: connectorClaude });
 // The deals people typed in and the ones that come from their sources.
 const allDeals = () => [...data.deals, ...book.rows('deals')];
+data.aiDays ??= {}; // day -> dollars
+async function countAi() {
+  const { changed, unpriced } = keepCosts(data.aiDays, await records(HOME), readPrices());
+  if (changed) save();
+  return unpriced;
+}
 async function track() {
-  const ai = data.settings.apiBilling ? Object.fromEntries(summarise(await records(HOME), readPrices(), 90).days.map((d) => [d.day, d.Claude.cost + d.Codex.cost])) : {};
-  return { ...Object.fromEntries(LISTS.map((l) => [l, data[l]])), ...overview({ ...data, deals: allDeals() }, ai), problems: Object.fromEntries(problems), recent, today: today() };
+  const on = data.settings.apiBilling, unpriced = on ? await countAi() : [], ai = on ? data.aiDays : {};
+  return { unpriced, ...Object.fromEntries(LISTS.map((l) => [l, data[l]])), ...overview({ ...data, deals: allDeals() }, ai), problems: Object.fromEntries(problems), recent, today: today() };
 }
 const METRIC_NAMES = { followers: 'followers', views: 'views', playing: 'players at once', visits: 'game visits', income: 'dollars earned this month', profit: 'dollars of profit this month' };
 async function tracked(quiet = false) {
@@ -406,22 +412,6 @@ async function limits() {
 }
 
 // ---------- API ----------
-const STAGES = ['talks', 'production', 'paid', 'declined'];
-function cleanDeals(list) {
-  need(Array.isArray(list) && list.length <= 5000, 'Bad deal list.');
-  return list.map((d) => {
-    const text = (k) => String(d?.[k] ?? '').trim().slice(0, 200);
-    const amount = Number(d?.amount);
-    need(text('id') && text('brand'), 'Every deal needs a brand.');
-    need(Number.isFinite(amount) && amount >= 0, 'The amount must be zero or more.');
-    need(STAGES.includes(d.stage), 'Unknown stage.');
-    const old = data.deals.find((x) => x.id === text('id'));
-    const paidOn = d.stage !== 'paid' ? undefined : old?.stage === 'paid' ? old.paidOn : today();
-    const due = /^\d{4}-\d\d-\d\d$/.test(d?.due) && d.due;
-    return { id: text('id'), brand: text('brand'), contact: text('contact'), channel: text('channel'), amount, stage: d.stage, ...(paidOn && { paidOn }), ...(due && { due }) };
-  });
-}
-
 function end(id) {
   const s = sessions.get(id);
   if (s && s.exit === null) s.pty.kill();
@@ -498,6 +488,7 @@ const api = {
   ...know.routes,
   ...memoryRoutes,
   'GET /api/connections': async () => { const [claude, codex] = await Promise.all(['claude', 'codex'].map(signedIn)); return { claude, codex, services: mine.services() }; },
+  'POST /api/ticket': () => ({ url: entrance() }), // for a second copy, see the end of this file
   'GET /api/sessions': () => [...sessions.values()].map(view),
   'GET /api/state': () => ({
     user: os.userInfo().username, home: HOME, mac: MAC, windowsBuild: WINDOWS ? Number(os.release().split('.')[2]) : null, tools: { claude: !!locate('claude'), codex: !!locate('codex') },
@@ -545,7 +536,6 @@ const api = {
     save();
     return {};
   },
-  'POST /api/deals': async (list) => { data.deals = cleanDeals(list); await tracked(); return data.deals; },
   'GET /api/own': () => ({ ...OWN, ...book.own() }),
   'GET /api/track': track,
   'GET /api/live': live,
@@ -605,6 +595,18 @@ const HOSTS = [`127.0.0.1:${PORT}`, `localhost:${PORT}`];
 // DNS rebinding and the Origin check stops other websites open in the same browser.
 const trusted = (req, needOrigin) => HOSTS.includes(req.headers.host)
   && (req.headers.origin ? HOSTS.some((h) => req.headers.origin === `http://${h}`) : !needOrigin);
+// Other accounts on this computer can reach the port too, so the page also needs a key that is new at every start.
+// The browser gets it as a cookie, in exchange for a ticket in the address. A ticket works once, because other
+// accounts can see the address among the running programs.
+// shortcut: cookies ignore the port, so other servers on localhost that the person opens see this one, use a header if that matters
+const KEY = randomBytes(32).toString('hex'), COOKIE = `aether-${PORT}`, KEY_FILE = path.join(DATA, 'key'), tickets = new Set();
+const known = (req) => (req.headers.cookie ?? '').split(/; */).includes(`${COOKIE}=${KEY}`);
+const LOCKED = 'This window has no access any more, or never had it. Start Aether OS again the way you normally do: that opens a window that works, and leaves everything that is running as it is.';
+export function entrance() {
+  const ticket = randomBytes(32).toString('hex');
+  tickets.add(ticket);
+  return `http://localhost:${PORT}/?ticket=${ticket}`;
+}
 
 async function body(req) {
   let text = '';
@@ -625,13 +627,19 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${HOSTS[0]}`);
     // Claude Code reports here. Only a program that knows a terminal's secret token gets through.
-    const caller = url.pathname.startsWith('/hook/') && HOSTS.includes(req.headers.host) && [...sessions.values()].find((s) => url.pathname === `/hook/${s.token}`);
+    const caller = url.pathname.startsWith('/hook/') && HOSTS.includes(req.headers.host) && [...sessions.values()].find((s) => s.token && url.pathname === `/hook/${s.token}`);
     if (caller) {
       const j = await body(req);
       turn(caller, claudeEvent(j));
       return json(200, j.hook_event_name === 'PermissionRequest' && goesAhead(data.settings.permissions, j) ? { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } } : {});
     }
     if (!trusted(req, req.method !== 'GET')) return json(403, { error: 'Not allowed.' });
+    if (req.method === 'GET' && url.pathname === '/' && url.searchParams.has('ticket')) {
+      const cookie = tickets.delete(url.searchParams.get('ticket')) && { 'set-cookie': `${COOKIE}=${KEY}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000` };
+      return res.writeHead(303, { location: '/', 'cache-control': 'no-store', ...cookie }).end();
+    }
+    // Only the files of the app itself are open to everyone.
+    if (!known(req) && (req.method !== 'GET' || /^\/(api|result|backgrounds)\//.test(url.pathname))) return json(403, { error: LOCKED });
     if (req.method === 'POST' && url.pathname === '/api/picture') return json(200, await addPicture(await bytes(req), url.searchParams.has('cover')));
     if (req.method === 'POST' && url.pathname === '/api/say') {
       const x = await talk.say(await body(req));
@@ -664,15 +672,17 @@ const server = http.createServer(async (req, res) => {
 
 const wss = new WebSocketServer({ noServer: true });
 server.on('upgrade', (req, socket, head) => {
+  // An address such as "//" cannot be read, and an error here would stop the whole app.
+  if (!trusted(req, true) || !known(req) || !URL.canParse(req.url, `http://${HOSTS[0]}`)) return socket.destroy();
   const url = new URL(req.url, `http://${HOSTS[0]}`), s = sessions.get(url.searchParams.get('id'));
-  if (trusted(req, true) && url.pathname === '/alerts') {
+  if (url.pathname === '/alerts') {
     return wss.handleUpgrade(req, socket, head, (ws) => {
       const tell = (alert) => ws.send(JSON.stringify(alert));
       events.on('alert', tell);
       ws.on('close', () => events.off('alert', tell));
     });
   }
-  if (!trusted(req, true) || !s) return socket.destroy();
+  if (!s) return socket.destroy();
   wss.handleUpgrade(req, socket, head, (ws) => {
     ws.send(s.chat ? chatNews(s, [...s.chat.items.values()]) : s.buffer.slice(-KEEP));
     s.clients.add(ws);
@@ -702,6 +712,8 @@ server.on('upgrade', (req, socket, head) => {
   });
 });
 
+// The Mac app asks before it ends these.
+export const running = () => [...sessions.values()].filter((s) => s.exit === null).length;
 // Also called by the Mac app when it quits, so nothing goes on working unseen.
 // It waits for the terminals to report their end: a report that arrives while the app is closing crashes node-pty.
 export async function endAll() {
@@ -717,9 +729,8 @@ process.on('SIGTERM', stop);
 process.on('SIGHUP', stop); // the terminal window was closed
 
 // Chrome and Edge can show the app in a window of its own, without tabs or an address bar.
-function openWindow() {
+function openWindow(url) {
   if (process.env.NO_OPEN || (!MAC && !WINDOWS)) return;
-  const url = `http://localhost:${PORT}`;
   const start = (file, args) => spawn(file, args, { detached: true, stdio: 'ignore' }).on('error', () => console.log(`Open ${url} in your browser.`)).unref();
   if (MAC) {
     const app = ['Google Chrome', 'Microsoft Edge', 'Brave Browser'].find((a) => fs.existsSync(`/Applications/${a}.app`));
@@ -727,7 +738,7 @@ function openWindow() {
   }
   const browser = ['Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Application/msedge.exe']
     .flatMap((p) => [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA].filter(Boolean).map((d) => path.join(d, p))).find((p) => fs.existsSync(p));
-  return browser ? start(browser, [`--app=${url}`]) : start('explorer.exe', [url]);
+  return browser ? start(browser, [`--app=${url}`]) : start('rundll32.exe', ['url.dll,FileProtocolHandler', url]); // explorer.exe cannot be trusted with a question mark in an address
 }
 
 // The Mac app waits for this and shows its own message when the port is taken.
@@ -737,19 +748,23 @@ ready.catch(() => {});
 server.on('error', async (e) => {
   if (process.versions.electron) return;
   if (e.code !== 'EADDRINUSE') throw e;
-  const mine = await fetch(`http://localhost:${PORT}/api/state`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => null);
-  if (mine?.home === HOME) {
-    console.log('Aether OS is already running, so this only opened its window.');
-    openWindow();
+  // Only the copy of this same person accepts the key in this folder. An old key opens nothing.
+  const ask = async () => (await fetch(`http://localhost:${PORT}/api/ticket`, { method: 'POST', signal: AbortSignal.timeout(3000), headers: { origin: `http://localhost:${PORT}`, cookie: `${COOKIE}=${fs.readFileSync(KEY_FILE, 'utf8')}` } })).json();
+  const [link, own] = await Promise.all([ask(), ask()]).catch(() => []);
+  if (own?.url) {
+    console.log(`Aether OS is already running. If no window opens, use this link. It works once:\n${link.url}`);
+    openWindow(own.url);
   } else {
     console.error(`Another program is using port ${PORT}. Close it, then start this again.`);
     process.exitCode = 1;
   }
 });
 server.listen(PORT, '127.0.0.1', async () => {
-  console.log(`Aether OS is running at http://localhost:${PORT}  (Ctrl+C to stop; this also ends its terminals)`);
-  openWindow();
-  const refresh = () => records(HOME).catch((e) => console.error('Could not read usage logs:', e.message));
+  fs.writeFileSync(KEY_FILE, KEY, { mode: 0o600 });
+  // In the Mac app this text could end up in a log, and nobody needs the link there.
+  if (!process.versions.electron) console.log(`Aether OS is running (Ctrl+C to stop; this also ends its terminals). If no window opens, use this link. It works once:\n${entrance()}`);
+  openWindow(entrance());
+  const refresh = () => countAi().catch((e) => console.error('Could not read usage logs:', e.message));
   await refresh();
   setInterval(refresh, 60_000).unref();
   const numbers = () => fetchNumbers().catch((e) => console.error('Could not update the numbers:', e.message));

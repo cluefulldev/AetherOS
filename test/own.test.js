@@ -28,4 +28,8 @@ test('widgets: places are checked, and own numbers never leave', () => {
   const apis = { a: { name: 'A', base: 'https://a.test' } };
   assert.throws(() => tab({ apis, actions: { mine: { own: 'totals' }, out: { api: 'a', path: '/x', query: { v: '{{mine.profit}}' } } } }), /stay on this computer/);
   assert.throws(() => tab({ apis, actions: { mine: { own: 'totals' }, two: { ask: '{{one}}' }, one: { ask: '{{mine}}' }, out: { api: 'a', method: 'POST', path: '/x', body: { v: '{{two}}' } } } }), /stay on this computer/);
+  // The address of a picture can carry them as well. An AI step that never saw them may show one.
+  const actions = { mine: { own: 'totals' }, two: { ask: '{{mine}}' }, free: { ask: 'a cat' } }, show = (b) => tab({ actions, blocks: [{ type: 'panel', blocks: [b] }] });
+  for (const b of [{ type: 'image', show: 'two' }, { type: 'video', show: 'two.url' }, { type: 'audio', show: 'two' }, { type: 'list', show: 'two', title: 't', image: 'i' }]) assert.throws(() => show(b), /stay on this computer/);
+  for (const b of [{ type: 'image', show: 'free' }, { type: 'list', show: 'two', title: 't' }, { type: 'list', show: 'mine', title: 't', image: 'i' }]) assert.ok(show(b));
 });

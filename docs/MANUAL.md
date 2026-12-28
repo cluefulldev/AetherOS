@@ -76,3 +76,4 @@ tabs, Shift+Enter starts a new line.
     `uv tool uninstall graphifyy` does that.
 - **Prices:** `prices.json` holds the price per million tokens. To add a Codex model or change a price, put the rows you
   want in `~/.personal-os/prices.json`. They win over the built-in ones and survive updates.
+  Money adds up what each day cost for as long as you use Aether, also after Claude Code deletes its old logs. It says so when a model has no price.

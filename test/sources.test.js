@@ -3,7 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { FIELDS, dayOf, fromJson, fromText, guess, guessStage, plain, sheetUrl, sources } from '../lib/sources.js';
+import { FIELDS, dayOf, fromJson, fromText, guess, guessStage, money, plain, sheetUrl, sources } from '../lib/sources.js';
+
+test('amounts in words', () => {
+  for (const [x, n] of [['5k', 5000], ['$1.5K', 1500], ['2 million', 2e6], ['1.1k USD', 1100], ['$1,200.50', 1200.5], ['300 monthly', 300], [70, 70], ['500-800', 0], ['', 0]]) assert.equal(money(x), n, x);
+});
 
 const rich = (s) => [{ plain_text: s }], KEY = 'ntn_sample_key_for_tests_only';
 const columns = { Company: { id: 'title', name: 'Company', type: 'title', title: {} }, Fee: { id: 'f', name: 'Fee', type: 'number', number: {} }, Status: { id: 's', name: 'Status', type: 'status', status: { options: [{ name: 'Pitching' }, { name: 'Not paid yet' }, { name: 'Paid' }] } }, 'Due date': { id: 'd', name: 'Due date', type: 'date', date: {} }, Email: { id: 'e', name: 'Email', type: 'email', email: {} } };

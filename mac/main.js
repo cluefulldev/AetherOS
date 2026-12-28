@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 const URL_ = 'http://localhost:4747/';
 const MAC = process.platform === 'darwin';
 const boundsFile = path.join(app.getPath('userData'), 'window.json');
-let win, quitting = false, endAll = () => {}, folders = [];
+let win, quitting = false, endAll = () => {}, running = () => 0, entrance, folders = [];
 
 if (!app.requestSingleInstanceLock()) app.exit();
 app.on('second-instance', () => show());
@@ -63,10 +63,8 @@ function createWindow() {
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(URL_)) e.preventDefault(); });
-  win.loadURL(URL_);
+  win.loadURL(entrance());
 }
-
-const sessions = async () => (await fetch(`${URL_}api/sessions`)).json();
 
 // Tells the person when Claude or Codex stops while they are in another app.
 function notify(a) {
@@ -111,10 +109,10 @@ app.on('activate', show);
 app.on('before-quit', async (e) => {
   if (quitting) return;
   e.preventDefault();
-  const running = (await sessions().catch(() => [])).filter((s) => s.status !== 'Ended').length;
-  if (running) {
+  const n = running();
+  if (n) {
     show();
-    const { response } = await dialog.showMessageBox(win, { type: 'warning', message: `Quit and end ${running === 1 ? 'the running terminal' : `${running} running terminals`}?`, detail: 'Anything still working in them stops.', buttons: ['Quit', 'Cancel'], defaultId: 0, cancelId: 1 });
+    const { response } = await dialog.showMessageBox(win, { type: 'warning', message: `Quit and end ${n === 1 ? 'the running terminal' : `${n} running terminals`}?`, detail: 'Anything still working in them stops.', buttons: ['Quit', 'Cancel'], defaultId: 0, cancelId: 1 });
     if (response) return;
   }
   quitting = true;
@@ -130,8 +128,8 @@ app.whenReady().then(async () => {
   if (process.platform !== 'win32') await useShellSettings();
   process.env.NO_OPEN = '1';
   try {
-    const { ready, events, endAll: end } = await import('../server.js');
-    endAll = end;
+    const server = await import('../server.js'), { ready, events } = server;
+    ({ endAll, running, entrance } = server);
     await ready;
     buildMenu();
     createWindow();

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { claudeItems, codexItems } from '../lib/chat.js';
+import { askOnce, claudeItems, codexItems } from '../lib/chat.js';
 import { myTabs } from '../lib/mytabs.js';
 import { cleanTab, fill, missing, readTab } from '../lib/tabs.js';
 
@@ -50,6 +50,27 @@ test('a key goes only to its own service, only after Connect, and never to the p
   if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(data, 'keys.json')).mode & 0o77, 0);
   routes['POST /api/forget']({ origin: `http://127.0.0.1:${port}` });
   await assert.rejects(run(), /Connect A first/);
+});
+test('what is typed in a section is kept on the disk, one block at a time', () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'pos-')), root = path.join(import.meta.dirname, '..'), start = () => myTabs({ data, root, port: 4747 }).routes;
+  let r = start();
+  const { id } = r['POST /api/tab/new'](), type = (typed) => r['POST /api/tab/typed']({ id, typed }), typed = () => r['GET /api/tab'](null, new URLSearchParams({ id })).typed;
+  assert.deepEqual(typed(), {});
+  type({ note1: 'Hello', size: 3 });
+  type({ list1: [{ text: 'Milk', done: true }] });
+  r['POST /api/tab/save']({ id, spec: { name: 'Mine', blocks: [{ type: 'note', id: 'note1' }] } });
+  r = start(); // the app was closed and opened
+  assert.deepEqual(typed(), { note1: 'Hello', size: 3, list1: [{ text: 'Milk', done: true }] });
+  for (const bad of [null, { 'a b': 1 }, { a: { b: 1 } }, { a: [1] }, { a: 'x'.repeat(5e6) }]) assert.throws(() => type(bad), /Bad request|too much/);
+  assert.equal(typed().note1, 'Hello');
+});
+test('a question ends when its answer is there, also with a helper that stays open', { skip: process.platform === 'win32' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pos-')), file = path.join(dir, 'ai');
+  const ask = (script, more) => { fs.writeFileSync(file, `#!/bin/sh\nsleep 5 &\n${script}\n`, { mode: 0o755 }); return askOnce({ kind: 'claude', bin: [file], env: process.env, cwd: dir, system: '', prompt: '', ...more }); };
+  const start = Date.now();
+  assert.equal(await ask(`echo '{"type":"result","result":"42"}'`), '42');
+  await assert.rejects(ask('wait', { seconds: .2 }), /too long/);
+  assert.ok(Date.now() - start < 3000);
 });
 test('a redirect never carries the key along', async () => {
   const { send } = await import('../lib/tabs.js'), real = globalThis.fetch, seen = [];
