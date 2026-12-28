@@ -28,6 +28,8 @@ computer, on Mac and Windows, and you can change almost everything about it.
 - **Skills:** write, sync and install skills for Claude and Codex.
 - **Memory:** Claude and Codex remember what matters to you, as plain notes that you can read, change and delete. Keep them in Obsidian and
   map how they connect with Graphify, if you like.
+- **Permissions:** choose once what the AI does on its own and what it asks first, such as sending, deleting or buying.
+- **Think ahead** (off until you turn it on): reminders, a short brief of your day and draft replies on Today. Nothing is ever sent for you.
 - **Usage:** how many tokens you used, and how full your plan is.
 - **Voice:** tells you out loud when an AI is finished or needs you.
 
