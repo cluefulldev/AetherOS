@@ -1,0 +1,38 @@
+{
+  "name": "ElevenLabs",
+  "about": "Turn text into speech",
+  "apis": {
+    "eleven": {
+      "name": "ElevenLabs",
+      "base": "https://api.elevenlabs.io",
+      "auth": { "type": "header", "name": "xi-api-key" },
+      "help": { "url": "https://elevenlabs.io/app/settings/api-keys", "text": "Sign in to ElevenLabs, create an API key that may use Text to Speech and read Voices, and paste it here." }
+    }
+  },
+  "actions": {
+    "voices": { "api": "eleven", "path": "/v2/voices", "query": { "page_size": 100 }, "auto": true },
+    "write": { "ask": "Write a script to be read out loud, about 80 words, natural and without stage directions. Topic: {{topic}}. Answer with the script only." },
+    "speak": { "api": "eleven", "method": "POST", "path": "/v1/text-to-speech/{{voice}}", "body": { "text": "{{script}}", "model_id": "{{model}}" } }
+  },
+  "blocks": [
+    { "type": "panel", "title": "Script", "blocks": [
+      { "type": "row", "blocks": [
+        { "type": "input", "id": "topic", "label": "Topic", "required": true, "placeholder": "Why I built my own OS" },
+        { "type": "button", "label": "Write it for me", "run": "write", "into": "script" }
+      ] },
+      { "type": "input", "id": "script", "kind": "long", "label": "What to say", "required": true, "placeholder": "Type or paste the words here" }
+    ] },
+    { "type": "panel", "title": "Voice", "blocks": [
+      { "type": "row", "blocks": [
+        { "type": "input", "id": "voice", "kind": "select", "label": "Voice", "options": { "show": "voices.voices", "value": "voice_id", "label": "name" } },
+        { "type": "input", "id": "model", "kind": "select", "label": "Quality", "options": [
+          { "value": "eleven_multilingual_v2", "label": "Best for most things" },
+          { "value": "eleven_v4", "label": "Most expressive" },
+          { "value": "eleven_flash_v2_5", "label": "Fastest" }
+        ] },
+        { "type": "button", "label": "Make the audio", "run": "speak" }
+      ] },
+      { "type": "audio", "show": "speak" }
+    ] }
+  ]
+}

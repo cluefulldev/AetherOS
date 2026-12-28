@@ -1,0 +1,59 @@
+name: Build and test the Mac app
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  dmg:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: mac/build.sh
+      - name: Install from the DMG
+        run: |
+          hdiutil attach mac/dist/Aether-OS.dmg -mountpoint /tmp/dmg
+          ls -la /tmp/dmg
+          cp -R "/tmp/dmg/Aether OS.app" /Applications/
+          hdiutil detach /tmp/dmg
+          cd "/Applications/Aether OS.app"
+          codesign --verify --deep --strict --verbose=2 .
+          codesign -dv . 2>&1
+          lipo -archs "Contents/MacOS/Aether OS"
+          du -sh . "$GITHUB_WORKSPACE/mac/dist/Aether-OS.dmg"
+      - name: Claude and Codex where only the login shell finds them
+        run: |
+          npm install -g --prefix "$HOME/tools" @anthropic-ai/claude-code @openai/codex
+          echo "export PATH=\"$HOME/tools/bin:$(dirname "$(which node)"):\$PATH\"" >> ~/.zprofile
+          npm install --prefix ../driver playwright-core
+      - name: Open it the way a person does
+        run: |
+          mkdir -p ~/.personal-os
+          echo '{"workspaces":[],"deals":[{"id":"1","brand":"Carried over","contact":"","channel":"","amount":5,"stage":"talks"}]}' > ~/.personal-os/data.json
+          open "/Applications/Aether OS.app"
+          for i in $(seq 30); do curl -sf localhost:4747/api/sessions && break; sleep 1; done
+          sleep 3
+          mkdir -p screens && screencapture -x screens/first-open.png
+          osascript -e 'quit app "Aether OS"'
+          for i in $(seq 10); do pgrep -x "Aether OS" || break; sleep 1; done
+          ! pgrep -x "Aether OS"
+      - name: Drive it
+        run: SHELL=/bin/zsh node .github/drive-app.cjs ../driver/node_modules/playwright-core "/Applications/Aether OS.app/Contents/MacOS/Aether OS"
+      - name: The same app as an Intel Mac runs it
+        if: always()
+        run: |
+          mv screens screens-arm
+          echo '{"deals":[{"id":"1","brand":"Carried over","contact":"","channel":"","amount":5,"stage":"talks"}]}' > ~/.personal-os/data.json
+          softwareupdate --install-rosetta --agree-to-license || true
+          printf '#!/bin/bash\nexec arch -x86_64 "/Applications/Aether OS.app/Contents/MacOS/Aether OS" "$@"\n' > ../intel && chmod +x ../intel
+          SHELL=/bin/zsh node .github/drive-app.cjs ../driver/node_modules/playwright-core ../intel
+      - name: Put the DMG and pictures on a draft release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar czf screens.tgz screens-arm screens || true
+          gh release create "mac-app-$GITHUB_RUN_NUMBER" --draft --title "Aether OS $(node -p 'require("./package.json").version') for Mac, build $GITHUB_RUN_NUMBER" --notes "Tests: ${{ job.status }}" screens.tgz mac/dist/Aether-OS.dmg

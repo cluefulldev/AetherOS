@@ -1,0 +1,35 @@
+{
+  "name": "aether-os-mac-build",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "dev.cluefull.aether-os",
+    "productName": "Aether OS",
+    "electronVersion": "45.8.2",
+    "asar": false,
+    "npmRebuild": false,
+    "directories": { "app": "stage", "output": "dist", "buildResources": "." },
+    "mac": {
+      "target": [{ "target": "dmg", "arch": "universal" }],
+      "icon": "icon.png",
+      "category": "public.app-category.developer-tools",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "x64ArchFiles": "{**/node-pty/prebuilds/**,**/mac/calendar,**/mac/dictate}",
+      "extendInfo": {
+        "CFBundleDocumentTypes": [{ "CFBundleTypeName": "Folder", "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Alternate", "LSItemContentTypes": ["public.folder"] }],
+        "NSCalendarsFullAccessUsageDescription": "Aether OS shows your calendar and adds the events you ask for.",
+        "NSCalendarsUsageDescription": "Aether OS shows your calendar and adds the events you ask for.",
+        "NSMicrophoneUsageDescription": "Aether OS writes down what you say when you press the microphone. Programs in your terminals may ask too.",
+        "NSSpeechRecognitionUsageDescription": "Aether OS writes down what you say when you press the microphone. It happens on this Mac.",
+        "NSCameraUsageDescription": "A program running in one of your terminals wants to use the camera.",
+        "NSAppleEventsUsageDescription": "A program running in one of your terminals wants to control another app."
+      }
+    },
+    "dmg": { "artifactName": "Aether-OS.dmg", "title": "Aether OS", "iconSize": 110, "window": { "width": 560, "height": 380 }, "contents": [{ "x": 150, "y": 180 }, { "x": 410, "y": 180, "type": "link", "path": "/Applications" }] }
+  }
+}

@@ -1,0 +1,38 @@
+name: Test on Mac and Windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g @anthropic-ai/claude-code @openai/codex
+      - name: Drive the real app, started from its double-click file
+        run: |
+          mkdir ../driver && npm install --prefix ../driver playwright-core
+          node .github/drive.cjs ../driver/node_modules/playwright-core
+      - if: always()
+        run: npm test
+        env:
+          REAL_VOICE: 1
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-${{ matrix.os }}
+          path: screens
+          retention-days: 7
