@@ -4,6 +4,7 @@ import { connectAccount } from './connect.js';
 import { plus, myTabPage } from './aether.js';
 import { calendarPage } from './calendar.js';
 import { chatView } from './chat.js';
+import { memoryPage } from './memory.js';
 import { drawGroups, skillsPage } from './skills.js';
 import { tour } from './tour.js';
 import { day as dueDay, outreach, pageLink, sourcesBox } from './sources.js';
@@ -47,7 +48,7 @@ export function sure(button, text, fn) {
 }
 
 // ---------- shell ----------
-const PAGES = { today: ['Today', todayPage], build: ['Build', buildPage], calendar: ['Calendar', calendarPage], agents: ['Skills', skillsPage], projects: ['Projects', projectsPage], socials: ['Socials', socialsPage], games: ['Games', gamesPage], money: ['Money', moneyPage], deals: ['Brand Deals', dealsPage], computers: ['Computers', computersPage], usage: ['Usage', usagePage], settings: ['Customize', settingsPage] };
+const PAGES = { today: ['Today', todayPage], build: ['Build', buildPage], calendar: ['Calendar', calendarPage], agents: ['Skills', skillsPage], memory: ['Memory', memoryPage], projects: ['Projects', projectsPage], socials: ['Socials', socialsPage], games: ['Games', gamesPage], money: ['Money', moneyPage], deals: ['Brand Deals', dealsPage], computers: ['Computers', computersPage], usage: ['Usage', usagePage], settings: ['Customize', settingsPage] };
 export const setTab = Object.fromEntries(Object.entries(PAGES).map(([k, [label]]) => [k, label]));
 // The person's own tabs come after the built-in ones, as "tab-" and their id.
 const nameOf = (k) => S.settings.names[k] ?? setTab[k] ?? S.myTabs.find((t) => `tab-${t.id}` === k)?.name;

@@ -85,7 +85,7 @@ const url = 'http://localhost:4747/';
       console.log(await page.innerText('#toast'));
       await page.click('#drop'); await page.click('#drop'); await page.waitForSelector('#canvas');
     });
-    await check('page keys', async () => { await page.keyboard.press(MAC ? 'Control+8' : 'Alt+8'); await page.waitForFunction(() => location.hash === '#deals'); await page.click('[data-go=usage]'); await page.waitForSelector('#chart svg'); });
+    await check('page keys', async () => { await page.keyboard.press(MAC ? 'Control+8' : 'Alt+8'); await page.waitForFunction(() => location.hash === '#games'); await page.click('[data-go=usage]'); await page.waitForSelector('#chart svg'); });
     await check('computer readings', async () => {
       const m = await (await fetch(`${url}api/machine`)).json();
       console.log(m);

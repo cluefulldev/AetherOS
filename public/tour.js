@@ -12,6 +12,7 @@ const PARTS = {
   ]],
   calendar: ['Calendar', 'Your own calendar: Apple, Google, Outlook or any other. Deadlines of your deals are on it too, and the voice tells you ten minutes before something starts.', 'Connect it once. Then click a free hour, drag an idea onto it, or ask your AI: lunch with Sam on Friday at 1.'],
   agents: ['Skills', 'Instructions that teach Claude and Codex one job each, sorted in groups. A bigger slice means more skills.', 'Choose a group, choose a skill and say what it should do. Marketplaces has skills from others, and Sync shows the ones in Claude, Codex and your own folders.'],
+  memory: ['Memory', 'What your AI remembers about you between chats, as plain notes that you can read, change and delete.', 'Switch it on, then tell Claude or Codex what matters to you. The notes can also live in Obsidian.'],
   projects: ['Projects', 'Everything you are making, with its folder, its website and what is left to do.', 'Add a project, then open its folder in Claude with one click. It also shows if your website is online.'],
   socials: ['Socials', 'Followers and views for all your channels, with a daily chart.', 'Add your accounts. YouTube updates by itself after you add a free key under Customize. Type in the others now and then.'],
   games: ['Games', 'Players, visits and money for the games you make on Roblox, Fortnite, VRChat and more.', 'Every game is already there. Paste the link or code of your own and press Connect. A card says which numbers update by themselves.'],

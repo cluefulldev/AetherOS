@@ -26,6 +26,8 @@ computer, on Mac and Windows, and you can change almost everything about it.
 - **Calendar:** Apple Calendar on a Mac, or the private address of any other calendar.
 - **Tracking:** projects, ideas, goals, games (Roblox, Fortnite, VRChat and more), social accounts, brand deals and money.
 - **Skills:** write, sync and install skills for Claude and Codex.
+- **Memory:** Claude and Codex remember what matters to you, as plain notes that you can read, change and delete. Keep them in Obsidian and
+  map how they connect with Graphify, if you like.
 - **Usage:** how many tokens you used, and how full your plan is.
 - **Voice:** tells you out loud when an AI is finished or needs you.
 

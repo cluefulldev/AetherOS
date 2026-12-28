@@ -2,8 +2,8 @@
 import { $, S, api, compact, desktop, esc, go, guard, here, launch, refresh, reveal, select, toast } from './app.js';
 import { markdown } from './chat.js';
 
-const HUES = ['#a99bff', '#ff9d6b', '#5fd0b4', '#ff86b3', '#f0c264', '#79b2ff', '#8fd98a', '#ff8f88'];
-const many = (n, word) => `${n.toLocaleString()} ${n === 1 ? word : `${word}s`}`;
+export const HUES = ['#a99bff', '#ff9d6b', '#5fd0b4', '#ff86b3', '#f0c264', '#79b2ff', '#8fd98a', '#ff8f88'];
+export const many = (n, word) => `${n.toLocaleString()} ${n === 1 ? word : `${word}s`}`;
 const KIND = { claude: 'Claude', codex: 'Codex' };
 let part = 'mine', group = null, find = '', shop = ''; // what the page shows, kept while the app is open
 
@@ -95,7 +95,7 @@ function drawMine() {
 }
 
 // ---------- windows ----------
-function box(html, wide = true) {
+export function box(html, wide = true) {
   $('dialog.skill')?.remove();
   const d = document.createElement('dialog');
   d.className = `skill ${wide ? 'wide-box' : ''}`;

@@ -3,6 +3,7 @@ import { aheadBox } from './ahead.js';
 import { agenda } from './calendar.js';
 import { connections, deleteTab } from './aether.js';
 import { accounts } from './connect.js';
+import { memorySwitches } from './memory.js';
 import { tour } from './tour.js';
 import { $, S, api, compact, desktop, esc, exact, go, guard, held, launch, refresh, reveal, select, setTab, short, store, sure, toast, drawNav } from './app.js';
 
@@ -564,6 +565,7 @@ export function setup() {
       box.innerHTML = `<p>Claude and Codex can do some things on their own and ask you before others. You can change this later under Customize.</p><div></div>${S.mac ? '<p class="dim small">macOS asks you itself before Aether uses the microphone, your calendar or a protected folder.</p>' : ''}`;
       return permissions(box.children[1], S.settings.setup && !S.settings.permissions);
     }],
+    ['Let it remember', (box) => { box.innerHTML = '<p>Claude and Codex can keep notes about what matters to you, so you do not have to explain it again in every chat. You can read, change and delete the notes under Memory.</p><div></div>'; memorySwitches(box.lastChild); }],
     ['Choose your sections', (box) => { box.innerHTML = '<p>Turn off what you do not need. You can change this later under Customize.</p><div class="two"></div>'; tabChooser($('.two', box), false); }],
     ['Add what you track', (box) => {
       box.innerHTML = `<p>All of this is optional.</p><form class="row" data-list="channels"><select name="platform" aria-label="Platform">${options(PLATFORMS)}</select><input name="handle" required maxlength="200" placeholder="@yourname" aria-label="Channel or account" style="flex:1"><button class="btn">Add</button></form>
